@@ -1,0 +1,93 @@
+import { createLocalController } from './input/localController';
+import { buildBall } from './render/ball';
+import { buildBin } from './render/bin';
+import { BODY_OFFSET, buildCharacters } from './render/characters';
+import { buildMarkers } from './render/markers';
+import { buildRoom } from './render/room';
+import { createStage } from './render/scene';
+import { DT, PLAY, PLAYER_COUNT } from './sim/config';
+import { createGame, step } from './sim/step';
+import type { GameEvent, Vec3 } from './sim/types';
+import './style.css';
+import { createHud } from './ui/hud';
+
+const BEST_KEY = 'binball.best';
+const STEP_MS = DT * 1000;
+/** Au-delà, on ralentit le jeu au lieu de rattraper (onglet en arrière-plan, gros à-coup). */
+const MAX_LAG_MS = 100;
+
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const stage = createStage(canvas);
+buildRoom(stage);
+const bin = buildBin(stage);
+const ball = buildBall(stage);
+const characters = buildCharacters(stage, PLAYER_COUNT);
+const markers = buildMarkers(stage);
+const hud = createHud(document.querySelector<HTMLElement>('#hud')!);
+
+const state = createGame(Date.now());
+let best = Number(localStorage.getItem(BEST_KEY)) || 0;
+
+const controller = createLocalController(canvas, (id) => {
+  // Au niveau du torse, là où l'on pointe naturellement.
+  const { home } = state.players[id]!;
+  const scale = 1 + BODY_OFFSET / PLAY.circleRadius;
+  return stage.toScreen(home.x * scale, 1, home.z * scale);
+});
+
+const snapshot = () => ({
+  ball: { ...state.ball.p },
+  players: state.players.map((player) => ({ ...player.p })),
+});
+const mix = (a: Vec3, b: Vec3, t: number): Vec3 => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+  z: a.z + (b.z - a.z) * t,
+});
+
+function react(event: GameEvent): void {
+  hud.announce(event);
+  if (event.type === 'kick') characters.swing(event.playerId);
+  if (event.type === 'rim') bin.shake(Math.min(0.6, event.speed / 6));
+  if (event.type === 'floor') characters.react('dismay');
+  if (event.type === 'basket') {
+    characters.react('joy');
+    bin.shake(1);
+    if (state.score > best) {
+      best = state.score;
+      localStorage.setItem(BEST_KEY, String(best));
+    }
+  }
+}
+
+let previous = snapshot();
+/** Instant réel jusqu'auquel la simulation a avancé. */
+let clock = performance.now();
+let lastFrame = clock;
+
+stage.engine.runRenderLoop(() => {
+  const now = performance.now();
+  const seconds = Math.min(MAX_LAG_MS, now - lastFrame) / 1000;
+  lastFrame = now;
+  clock = Math.max(clock, now - MAX_LAG_MS);
+
+  while (clock + STEP_MS <= now) {
+    clock += STEP_MS;
+    controller.sync(state);
+    previous = snapshot();
+    const events = step(state, controller.take(state, clock));
+    events.forEach(react);
+    // Au service, le ballon est replacé d'un coup : ne pas l'interpoler.
+    if (events.some((event) => event.type === 'service')) previous = snapshot();
+  }
+  controller.sync(state);
+
+  const alpha = (now - clock) / STEP_MS;
+  const positions = state.players.map((player, id) => mix(previous.players[id]!, player.p, alpha));
+  ball.update(mix(previous.ball, state.ball.p, alpha), state.ball.v, seconds);
+  characters.update(state, positions, seconds);
+  markers.update(state, positions, state.attemptUsed ? null : controller.target, seconds);
+  bin.update(seconds);
+  hud.update(state, best);
+  stage.scene.render();
+});

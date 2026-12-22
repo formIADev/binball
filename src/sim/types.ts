@@ -1,0 +1,72 @@
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export type KickKind = 'pass' | 'shot';
+export type Quality = 'perfect' | 'good' | 'poor';
+
+/**
+ * - `service` : le joueur actif tient le ballon et doit faire une passe
+ * - `rally`   : le ballon vole vers le joueur actif
+ * - `shot`    : le ballon vole vers la poubelle, personne ne peut le jouer
+ * - `pause`   : panier marqué ou ballon tombé, avant le service suivant
+ */
+export type Phase = 'service' | 'rally' | 'shot' | 'pause';
+
+export type Command =
+  | { playerId: number; kind: 'pass'; target: number }
+  | { playerId: number; kind: 'shot' };
+
+export interface Ball {
+  p: Vec3;
+  v: Vec3;
+}
+
+export interface Player {
+  /** Point de frappe au repos, au sol. */
+  home: Vec3;
+  /** Point de frappe actuel, au sol. */
+  p: Vec3;
+}
+
+export interface Flight {
+  kind: KickKind;
+  from: number;
+  startTick: number;
+  /** Tick où le ballon atteint le point visé (hauteur de frappe, ou rebord pour un tir). */
+  contactTick: number;
+  contactPoint: Vec3;
+  /** Points ajoutés à la cagnotte si le receveur frappe à son tour. */
+  points: number;
+}
+
+export interface GameState {
+  tick: number;
+  rng: number;
+  phase: Phase;
+  resumeTick: number;
+  ball: Ball;
+  players: Player[];
+  /** Joueur attendu sur le ballon. Pendant un tir, c'est encore le tireur. */
+  active: number;
+  flight: Flight | null;
+  /** Frappe demandée en avance, exécutée au contact. */
+  buffered: { command: Command; quality: Quality } | null;
+  /** L'unique essai de cette réception a été consommé. */
+  attemptUsed: boolean;
+  pot: number;
+  multiplier: number;
+  score: number;
+}
+
+export type GameEvent =
+  | { type: 'service'; playerId: number }
+  /** `quality` vaut null pour un service, qui n'a pas de timing. */
+  | { type: 'kick'; playerId: number; kind: KickKind; target: number | null; quality: Quality | null }
+  /** La passe reçue est hors de portée. */
+  | { type: 'miss'; playerId: number }
+  | { type: 'rim'; speed: number }
+  | { type: 'basket'; playerId: number; points: number }
+  | { type: 'floor'; lostPot: number };
