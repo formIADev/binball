@@ -1,198 +1,160 @@
-import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture';
+import { Plane } from '@babylonjs/core/Maths/math.plane';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
-import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
 import { ROOM } from '../sim/config';
-import { flat } from './palette';
+import { buildCity } from './city';
+import {
+  chair, createMaterials, desk, filingCabinet, floorLamp, globe, neonSign, plant, poster, roomLamps, shelf, sideboard, waterCooler, whiteboard,
+  type Materials,
+} from './furniture';
+import { surface } from './palette';
 import type { Stage } from './scene';
+import { createKit, type Kit } from './shapes';
+import { painted, PARQUET_METERS, parquetColor, parquetGloss, parquetHeight, relief, rug, tile } from './textures';
 
 /** Sol prolongé vers la caméra : le mur proche existe dans la simulation, mais n'est pas affiché. */
 const FRONT_OVERHANG = 5;
+/** Plus haut que le plafond de la simulation, pour que la caméra n'en voie pas le bord. */
+const WALL_HEIGHT = 8;
+const WINDOW = { left: -4.75, right: -0.75, bottom: 1.05, top: 3.1 } as const;
+/** Le tapis reste à l'intérieur du cercle des joueurs. */
+const RUG_RADIUS = 2.45;
 
-/** Un bureau le soir. Le mobilier longe les murs, hors de la zone de jeu. */
+const WALL = '#8d84a6';
+const SIDE_WALL = '#857b9c';
+const TRIM = '#6b4a38';
+
+/** Un bureau le soir, après le départ des autres. Le mobilier longe les murs, hors de la zone de jeu. */
 export function buildRoom({ scene, shadows }: Stage): void {
-  const { halfX, halfZ, height } = ROOM;
-  const paint = {
-    wall: flat(scene, '#c9c3b4', 0.22),
-    side: flat(scene, '#b8b3a8', 0.2),
-    trim: flat(scene, '#5a6a75'),
-    wood: flat(scene, '#c08f5e'),
-    metal: flat(scene, '#39434f'),
-    screen: flat(scene, '#86d3e6', 0.55),
-    plastic: flat(scene, '#e9ecee'),
-    seat: flat(scene, '#355c7d'),
-    leaf: flat(scene, '#4c9a5f'),
-    pot: flat(scene, '#d96c4a'),
-    night: flat(scene, '#17223d', 0.6),
-    lit: flat(scene, '#ffd98a', 0.9),
-    water: flat(scene, '#7fc4ea', 0.25),
-  };
+  const { halfX, halfZ } = ROOM;
+  const { kit, finish } = createKit(scene);
+  const m = createMaterials(scene);
+  const quarter = Math.PI / 2;
 
-  const box = (material: StandardMaterial, w: number, h: number, d: number, x: number, y: number, z: number, parent?: TransformNode): Mesh => {
-    const mesh = CreateBox('box', { width: w, height: h, depth: d }, scene);
-    mesh.position.set(x, y, z);
-    mesh.material = material;
-    mesh.receiveShadows = true;
-    if (parent) mesh.parent = parent;
-    return mesh;
-  };
+  buildShell(kit, m);
+  buildCity(scene);
 
-  // Sol
+  // Mur du fond, sous la fenêtre
+  for (const [x, screen, accent] of [[-3.55, 0, '#5b6aa5'], [-1.7, 1, '#a5566a']] as const) {
+    desk(kit.at([x, 0, halfZ - 0.42]), m, { screen, accent, seed: 30 + screen, lamp: screen === 0 });
+    chair(kit.at([x - 0.15, 0, halfZ - 0.98], [0, 0.25 - screen * 0.6, 0]), m, screen ? '#6d5a94' : '#46548a');
+  }
+  globe(kit.at([-3.3, 2.62, halfZ - 0.55]), m, 0.15, WALL_HEIGHT - 2.62);
+  globe(kit.at([-1.95, 2.78, halfZ - 0.55]), m, 0.11, WALL_HEIGHT - 2.78);
+
+  // Mur du fond, à droite
+  whiteboard(kit.at([2, 2.05, halfZ]), m);
+  sideboard(kit.at([2, 0, halfZ - 0.24]), m);
+  waterCooler(kit.at([3.3, 0, halfZ - 0.22]), m);
+  filingCabinet(kit.at([4.05, 0, halfZ - 0.26]), m);
+  neonSign(kit.at([4.05, 2.35, halfZ - 0.05]), m);
+  floorLamp(kit.at([4.95, 0, halfZ - 0.55]), m);
+
+  // Murs latéraux : le bureau est reculé, un joueur peut s'approcher du mur à hauteur de z = 1.
+  for (const [side, screen, accent] of [[-1, 2, '#5b7f6b'], [1, 3, '#7a5aa8']] as const) {
+    const facing = kit.at([side * halfX, 0, 2.55], [0, side * quarter, 0]);
+    desk(facing.at([0, 0, -0.42]), m, { screen, accent, seed: 50 + screen, lamp: side > 0 });
+    chair(facing.at([0.1, 0, -0.9], [0, side * 0.3, 0]), m, side < 0 ? '#4c7566' : '#6d5a94');
+  }
+  const leftWall = kit.at([-halfX, 0, 0], [0, -quarter, 0]);
+  poster(leftWall.at([2.2, 1.9, -0.02]), m, 0, 1);
+  poster(leftWall.at([3.1, 1.9, -0.02]), m, 1, 1);
+  const rightWall = kit.at([halfX, 0, 0], [0, quarter, 0]);
+  shelf(rightWall.at([-2.55, 1.62, -0.13]), m, 3, 1.5);
+  shelf(rightWall.at([-2.55, 2.1, -0.13]), m, 5, 1.5);
+  poster(rightWall.at([-0.7, 1.9, -0.02]), m, 2, 1);
+
+  plant(kit.at([-4.95, 0, 4.4]), m, 2, 1.15);
+  plant(kit.at([-4.85, 0, -1.9]), m, 4, 1.35);
+  plant(kit.at([4.95, 0, -0.35]), m, 6, 1.25);
+  roomLamps(kit);
+
+  const lights = [m.bulb, m.shade, m.neon, m.screens];
+  for (const mesh of finish()) {
+    if (mesh.material !== m.wall && !lights.includes(mesh.material as (typeof lights)[number])) shadows.addShadowCaster(mesh);
+  }
+  buildRug(scene);
+  buildFloor(scene);
+}
+
+/** Murs, plinthes et fenêtre. */
+function buildShell(kit: Kit, m: Materials): void {
+  const { halfX, halfZ } = ROOM;
   const depth = 2 * halfZ + FRONT_OVERHANG;
-  const floor = CreateGround('floor', { width: 2 * halfX, height: depth }, scene);
+  const thick = 0.3;
+  const { left, right, bottom, top } = WINDOW;
+  const middle = halfZ + thick / 2;
+  const wall = (x0: number, x1: number, y0: number, y1: number) =>
+    kit.box(m.wall, WALL, [x1 - x0, y1 - y0, thick], [(x0 + x1) / 2, (y0 + y1) / 2, middle], 0.002);
+  wall(-halfX - thick, left, 0, WALL_HEIGHT);
+  wall(right, halfX + thick, 0, WALL_HEIGHT);
+  wall(left, right, 0, bottom);
+  wall(left, right, top, WALL_HEIGHT);
+  kit.box(m.satin, TRIM, [2 * halfX, 0.12, 0.024], [0, 0.06, halfZ - 0.012], 0.006);
+  for (const side of [-1, 1]) {
+    kit.box(m.wall, SIDE_WALL, [thick, WALL_HEIGHT, depth], [side * (halfX + thick / 2), WALL_HEIGHT / 2, -FRONT_OVERHANG / 2], 0.002);
+    kit.box(m.satin, TRIM, [0.024, 0.12, depth], [side * (halfX - 0.012), 0.06, -FRONT_OVERHANG / 2], 0.006);
+  }
+
+  // Châssis d'atelier : quatre travées, une traverse
+  const [width, height] = [right - left, top - bottom];
+  const [x, y] = [(left + right) / 2, (bottom + top) / 2];
+  const frame = '#2a2a36';
+  for (let i = 0; i <= 4; i++) {
+    const bar = i % 4 ? 0.035 : 0.06;
+    kit.box(m.satin, frame, [bar, height, 0.07], [left + (width * i) / 4, y, halfZ + 0.12], 0.008);
+  }
+  for (const [at, bar] of [[bottom, 0.06], [bottom + height * 0.68, 0.035], [top, 0.06]] as const) {
+    kit.box(m.satin, frame, [width, bar, 0.07], [x, at, halfZ + 0.12], 0.008);
+  }
+  kit.box(m.wood, '#a8703f', [width + 0.16, 0.04, 0.3], [x, bottom - 0.01, halfZ + 0.07], 0.012);
+}
+
+function buildRug(scene: Scene): void {
+  const top = CreateDisc('rug', { radius: RUG_RADIUS, tessellation: 96 }, scene);
+  top.rotation.x = Math.PI / 2;
+  top.position.y = 0.012;
+  const wool = surface(scene, '#ffffff', { roughness: 1 });
+  wool.albedoTexture = painted(scene, 'rug', 2048, 2048, rug);
+  top.material = wool;
+  const hem = CreateTorus('hem', { diameter: 2 * RUG_RADIUS, thickness: 0.024, tessellation: 96 }, scene);
+  hem.material = surface(scene, '#343d66', { roughness: 1 });
+  for (const mesh of [top, hem]) {
+    mesh.receiveShadows = true;
+    mesh.freezeWorldMatrix();
+  }
+}
+
+/** Parquet ciré : un vrai miroir au sol, flouté par la rugosité des lames. */
+function buildFloor(scene: Scene): Mesh {
+  const [width, depth] = [2 * ROOM.halfX, 2 * ROOM.halfZ + FRONT_OVERHANG];
+  const floor = CreateGround('floor', { width, height: depth }, scene);
   floor.position.z = -FRONT_OVERHANG / 2;
   floor.receiveShadows = true;
-  floor.material = carpet(scene, 2 * halfX, depth);
+  floor.freezeWorldMatrix();
 
-  // Murs et plinthes
-  const thick = 0.2;
-  box(paint.wall, 2 * halfX + 2 * thick, height, thick, 0, height / 2, halfZ + thick / 2);
-  box(paint.trim, 2 * halfX, 0.14, 0.04, 0, 0.07, halfZ - 0.02);
-  box(paint.metal, 2 * halfX + 2 * thick, 0.03, thick, 0, height + 0.015, halfZ + thick / 2);
-  for (const side of [-1, 1]) {
-    box(paint.side, thick, height, depth, side * (halfX + thick / 2), height / 2, -FRONT_OVERHANG / 2);
-    box(paint.trim, 0.04, 0.14, depth, side * (halfX - 0.02), 0.07, -FRONT_OVERHANG / 2);
-    box(paint.metal, thick, 0.03, depth, side * (halfX + thick / 2), height + 0.015, -FRONT_OVERHANG / 2);
-  }
+  const cover = <T extends Parameters<typeof tile>[0]>(texture: T) => tile(texture, width, depth, PARQUET_METERS);
+  const oak = surface(scene, '#ffffff', { roughness: 1 });
+  oak.name = 'parquet';
+  oak.albedoTexture = cover(painted(scene, 'parquet', 2048, 2048, parquetColor));
+  oak.bumpTexture = cover(relief(scene, 'parquet-relief', 1024, 0.7, parquetHeight));
+  oak.metallicTexture = cover(painted(scene, 'parquet-gloss', 512, 512, parquetGloss));
+  oak.useRoughnessFromMetallicTextureGreen = true;
+  oak.useRoughnessFromMetallicTextureAlpha = false;
+  oak.useMetallnessFromMetallicTextureBlue = true;
 
-  // Fenêtre sur la ville
-  const windowX = -2.7;
-  box(paint.trim, 3.3, 1.7, 0.06, windowX, 2.15, halfZ - 0.03);
-  box(paint.night, 3.1, 1.5, 0.06, windowX, 2.15, halfZ - 0.05);
-  const skyline = [0.5, 0.95, 0.7, 1.2, 0.6, 1.05, 0.8];
-  skyline.forEach((h, i) => {
-    const x = windowX - 1.32 + i * 0.44;
-    box(paint.metal, 0.36, h, 0.02, x, 1.4 + h / 2, halfZ - 0.09);
-    for (let row = 0; row * 0.2 + 0.2 < h; row++) {
-      for (let col = 0; col < 2; col++) {
-        if ((i * 5 + row * 3 + col * 7) % 4 < 2) box(paint.lit, 0.07, 0.08, 0.01, x - 0.08 + col * 0.16, 1.55 + row * 0.2, halfZ - 0.105);
-      }
-    }
-  });
-  box(paint.trim, 0.06, 1.5, 0.05, windowX, 2.15, halfZ - 0.12);
-
-  // Tableau blanc
-  const board = CreatePlane('board', { width: 2.2, height: 1.3 }, scene);
-  board.position.set(1.9, 2.15, halfZ - 0.07);
-  board.material = tactics(scene);
-  box(paint.trim, 2.32, 1.42, 0.05, 1.9, 2.15, halfZ - 0.035);
-
-  // Bureaux
-  const desk = (x: number, z: number, turn: number) => {
-    const node = new TransformNode('desk', scene);
-    node.position.set(x, 0, z);
-    node.rotation.y = turn;
-    const top = box(paint.wood, 1.7, 0.06, 0.75, 0, 0.74, 0, node);
-    for (const sx of [-0.78, 0.78]) for (const sz of [-0.3, 0.3]) box(paint.metal, 0.05, 0.72, 0.05, sx, 0.36, sz, node);
-    box(paint.metal, 0.66, 0.42, 0.04, -0.25, 1.09, 0.16, node);
-    box(paint.screen, 0.6, 0.36, 0.01, -0.25, 1.09, 0.135, node);
-    box(paint.metal, 0.08, 0.14, 0.08, -0.25, 0.83, 0.18, node);
-    box(paint.plastic, 0.46, 0.02, 0.15, -0.25, 0.78, -0.16, node);
-    box(paint.plastic, 0.22, 0.05, 0.3, 0.52, 0.795, 0.02, node);
-    shadows.addShadowCaster(top);
-  };
-  desk(-3.5, halfZ - 0.42, 0);
-  desk(-1.6, halfZ - 0.42, 0);
-  desk(halfX - 0.42, 1.9, Math.PI / 2);
-  desk(-halfX + 0.42, 1.5, -Math.PI / 2);
-
-  // Armoire à dossiers
-  box(paint.metal, 0.9, 1.25, 0.5, 3.9, 0.625, halfZ - 0.27);
-  for (const y of [0.24, 0.63, 1.02]) {
-    box(paint.trim, 0.8, 0.33, 0.02, 3.9, y, halfZ - 0.53);
-    box(paint.plastic, 0.2, 0.03, 0.03, 3.9, y + 0.06, halfZ - 0.55);
-  }
-
-  // Fontaine à eau
-  box(paint.plastic, 0.4, 0.95, 0.4, 2.3, 0.475, halfZ - 0.24);
-  const bottle = CreateCylinder('bottle', { diameterBottom: 0.2, diameterTop: 0.34, height: 0.42, tessellation: 10 }, scene);
-  bottle.position.set(2.3, 1.16, halfZ - 0.24);
-  bottle.material = paint.water;
-
-  // Plantes
-  for (const [x, z, size] of [[0.1, halfZ - 0.35, 1], [-halfX + 0.5, -2.6, 1.15], [halfX - 0.5, -2.9, 0.95]] as const) {
-    const pot = CreateCylinder('pot', { diameterTop: 0.44 * size, diameterBottom: 0.32 * size, height: 0.4 * size, tessellation: 8 }, scene);
-    pot.position.set(x, 0.2 * size, z);
-    pot.material = paint.pot;
-    shadows.addShadowCaster(pot);
-    for (const [dx, y, dz, radius] of [[0, 0.85, 0, 0.32], [0.17, 0.62, 0.08, 0.22], [-0.17, 0.66, -0.06, 0.24]] as const) {
-      const leaves = CreateIcoSphere('leaves', { radius: radius * size, subdivisions: 1, flat: true }, scene);
-      leaves.position.set(x + dx * size, y * size, z + dz * size);
-      leaves.material = paint.leaf;
-      shadows.addShadowCaster(leaves);
-    }
-  }
-}
-
-/** Dalles de moquette, avec une légère variation de teinte. */
-function carpet(scene: Stage['scene'], width: number, depth: number): StandardMaterial {
-  const scale = 64;
-  const texture = new DynamicTexture('carpet', { width: width * scale, height: depth * scale }, scene, true);
-  const ctx = texture.getContext();
-  for (let x = 0; x < width; x++) {
-    for (let y = 0; y < depth; y++) {
-      const shade = 34 + ((x + y) % 2) * 3 + ((x * 7 + y * 13) % 3);
-      ctx.fillStyle = `hsl(216 24% ${shade}%)`;
-      ctx.fillRect(x * scale, y * scale, scale, scale);
-    }
-  }
-  texture.update();
-  texture.anisotropicFilteringLevel = 8;
-  const material = new StandardMaterial('carpet', scene);
-  material.diffuseTexture = texture;
-  material.specularColor = Color3.Black();
-  return material;
-}
-
-/** Le schéma tactique du soir : cinq joueurs, une poubelle. */
-function tactics(scene: Stage['scene']): StandardMaterial {
-  const texture = new DynamicTexture('tactics', { width: 1100, height: 650 }, scene, true);
-  const ctx = texture.getContext() as CanvasRenderingContext2D;
-  ctx.fillStyle = '#f7f8f6';
-  ctx.fillRect(0, 0, 1100, 650);
-  ctx.lineWidth = 9;
-  ctx.lineCap = 'round';
-
-  const spot = (i: number, radius: number) => {
-    const angle = Math.PI / 2 + (i * 2 * Math.PI) / 5;
-    return [550 + radius * 1.45 * Math.cos(angle), 335 + radius * Math.sin(angle)] as const;
-  };
-  ctx.strokeStyle = '#2b5fa8';
-  for (let i = 0; i < 5; i++) {
-    const [x, y] = spot(i, 235);
-    ctx.beginPath();
-    ctx.moveTo(x - 24, y - 24);
-    ctx.lineTo(x + 24, y + 24);
-    ctx.moveTo(x + 24, y - 24);
-    ctx.lineTo(x - 24, y + 24);
-    ctx.stroke();
-  }
-  ctx.setLineDash([22, 20]);
-  ctx.beginPath();
-  [0, 2, 4, 1].forEach((i, n) => {
-    const [x, y] = spot(i, 185);
-    if (n === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.strokeStyle = '#d2432f';
-  ctx.strokeRect(515, 300, 70, 78);
-  ctx.beginPath();
-  ctx.moveTo(500, 296);
-  ctx.lineTo(600, 296);
-  ctx.stroke();
-  texture.update();
-
-  const material = new StandardMaterial('tactics', scene);
-  material.diffuseTexture = texture;
-  material.specularColor = Color3.Black();
-  material.emissiveColor = new Color3(0.12, 0.12, 0.12);
-  return material;
+  const mirror = new MirrorTexture('mirror', 1024, scene, true);
+  mirror.mirrorPlane = new Plane(0, -1, 0, 0);
+  // Ni les repères de jeu, qui ne sont pas des objets de la pièce, ni les écrans : coupés par
+  // les bureaux et le tapis, leurs reflets ressemblent à des éclats de verre.
+  mirror.renderListPredicate = (mesh) => mesh !== floor && !/^(signal|screens)/.test(mesh.material?.name ?? '');
+  oak.reflectionTexture = mirror;
+  // Plus que nature : à cet angle, un vrai vernis ne refléterait presque rien.
+  oak.environmentIntensity = 2.2;
+  floor.material = oak;
+  return floor;
 }

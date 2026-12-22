@@ -46,6 +46,11 @@ Tu contrôles les cinq joueurs à tour de rôle : dès qu'une passe part, tu pre
 
 - `src/sim/` : règles et physique, en TypeScript pur, sans Babylon ni DOM. `step(state, commands)` avance d'un tick (120 par seconde). L'état est sérialisable et une partie est rejouable à partir de sa graine : c'est la base prévue pour le jeu en ligne.
 - `src/sim/config.ts` : tous les réglages de gameplay.
-- `src/render/` : scène Babylon, construite dans le code. La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
+- `src/render/` : scène Babylon.
+  - Personnages (`characters.ts`) : modèles 3D animés. Leurs animations sont lues image par image (`pose.ts`) d'après l'état du jeu, et la frappe suit le tick de contact (`kick.ts`) pour que le pied rencontre le ballon.
+  - Décor : construit dans le code, sans fichier à charger. `room.ts` place les murs, le sol et les meubles de `furniture.ts`, `city.ts` la vue par la fenêtre. Les images (parquet, tapis, écrans, affiches) sont dessinées dans `textures.ts`. `shapes.ts` fusionne les pièces : un seul objet à dessiner par matériau.
+  - Lumière et image : les lampes de jeu sont dans `scene.ts`, celles du bureau dans `furniture.ts`. `effects.ts` ajoute les reflets, l'ombre des creux et les halos. Si le jeu saccade, `quality.ts` baisse la définition.
+  - La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
+- `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`.
 - `src/input/` : clavier et souris, traduits en commandes.
 - `src/ui/` : affichage du score.

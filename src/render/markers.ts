@@ -9,7 +9,7 @@ import { BALL, DT, GAME_SPEED, GRAVITY, PASSES, PLAY } from '../sim/config';
 import { judgeTiming, timingOffset } from '../sim/step';
 import type { GameState, PassStyle, Quality, Vec3 } from '../sim/types';
 import { BODY_OFFSET } from './characters';
-import { flat } from './palette';
+import { signal } from './palette';
 import type { Stage } from './scene';
 
 export interface Aim {
@@ -35,19 +35,14 @@ const PREVIEW_DOTS = 16;
 const RING_RADIUS = BALL.radius + 0.07;
 
 export function buildMarkers({ scene }: Stage): MarkersView {
-  const glow = (hex: string): StandardMaterial => {
-    const material = flat(scene, hex, 1);
-    material.disableLighting = true;
-    return material;
-  };
   const ring = (diameter: number, thickness: number, material: StandardMaterial) => {
     const mesh = CreateTorus('ring', { diameter, thickness, tessellation: 40 }, scene);
     mesh.material = material;
     return mesh;
   };
 
-  const activeRing = ring(0.95, 0.05, glow('#ffffff'));
-  const targetMaterial = glow('#5fd0ff');
+  const activeRing = ring(0.95, 0.05, signal(scene, '#ffffff'));
+  const targetMaterial = signal(scene, '#5fd0ff');
   const targetRing = ring(0.95, 0.05, targetMaterial);
   const arrow = CreateCylinder('arrow', { diameterTop: 0.26, diameterBottom: 0, height: 0.24, tessellation: 4 }, scene);
   arrow.material = targetMaterial;
@@ -67,7 +62,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
   };
 
   // Dans le plan de l'écran : l'anneau extérieur rejoint l'anneau fixe à l'instant de l'appui idéal.
-  const timingMaterial = glow('#ffffff');
+  const timingMaterial = signal(scene, '#ffffff');
   const closing = ring(2 * RING_RADIUS, 0.03, timingMaterial);
   const fixed = ring(2 * RING_RADIUS, 0.022, timingMaterial);
   for (const mesh of [closing, fixed]) {

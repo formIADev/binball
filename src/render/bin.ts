@@ -4,7 +4,7 @@ import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { BIN } from '../sim/config';
-import { flat } from './palette';
+import { surface } from './palette';
 import type { Stage } from './scene';
 
 export interface BinView {
@@ -13,7 +13,7 @@ export interface BinView {
   update(seconds: number): void;
 }
 
-export function buildBin({ scene, shadows }: Stage): BinView {
+export function buildBin({ scene, cast }: Stage): BinView {
   const shell = CreateCylinder('bin', {
     height: BIN.height,
     diameterTop: 2 * BIN.topRadius,
@@ -23,21 +23,20 @@ export function buildBin({ scene, shadows }: Stage): BinView {
     sideOrientation: Mesh.DOUBLESIDE,
   }, scene);
   shell.position.y = BIN.height / 2;
-  const body = flat(scene, '#2f6f9f');
+  const body = surface(scene, '#e8dfd2', { roughness: 0.4 });
   body.sideOrientation = Material.CounterClockWiseSideOrientation;
   shell.material = body;
-  shell.receiveShadows = true;
-  shadows.addShadowCaster(shell);
+  cast(shell);
 
   const rim = CreateTorus('rim', { diameter: 2 * BIN.topRadius, thickness: 0.035, tessellation: 28 }, scene);
   rim.position.y = BIN.height / 2;
-  rim.material = flat(scene, '#f4f7f9', 0.25);
+  rim.material = surface(scene, '#ffffff', { roughness: 0.3, glow: 0.15 });
   rim.parent = shell;
 
   const base = CreateDisc('base', { radius: BIN.bottomRadius, tessellation: 20 }, scene);
   base.rotation.x = Math.PI / 2;
   base.position.y = BIN.baseHeight - BIN.height / 2;
-  base.material = flat(scene, '#1b3f5c');
+  base.material = surface(scene, '#8d8478');
   base.parent = shell;
 
   let energy = 0;

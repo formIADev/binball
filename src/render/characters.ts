@@ -1,23 +1,69 @@
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
-import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { GAME_SPEED } from '../sim/config';
+import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import '@babylonjs/loaders/glTF/glTFFileLoader';
+import menUrl from '../assets/characters/men.glb?url';
+import womenUrl from '../assets/characters/women.glb?url';
+import { GAME_SPEED, PLAY } from '../sim/config';
 import type { GameState, Vec3 } from '../sim/types';
-import { flat, SHIRTS } from './palette';
+import { kickProgress } from './kick';
+import { SHIRTS, surface } from './palette';
+import { createPoser, type Poser } from './pose';
 import type { Stage } from './scene';
 
 /** Le corps se tient en retrait du point de frappe, à la portée du pied. */
 export const BODY_OFFSET = 0.72;
+/** Le pied droit passe à côté de l'axe du corps : on décale d'autant pour frapper au centre du ballon. */
+const FOOT_SIDE = 0.12;
 
-/** Angles (hanche, genou) en radians. Négatif : vers l'avant. */
-const REST = { hip: 0, knee: 0 };
-const WINDUP = { hip: 0.55, knee: 0.9 };
-const CONTACT = { hip: -1.6, knee: 0.45 };
-
-const SWING_SECONDS = 0.42 / GAME_SPEED;
 const MOOD_SECONDS = 1.3 / GAME_SPEED;
+const IDLE_SECONDS = 1.7;
+const STRIDE_SECONDS = 0.8 / GAME_SPEED;
+/** Au-delà, la frappe est finie et le joueur revient à son attente. */
+const KICK_RECOVERY = 0.75;
+
+/** Inclinaison de chaque vertèbre quand le ballon tombe, en radians. */
+const SLUMP: Record<string, number> = { Abdomen: 0.16, Torso: 0.18, Chest: 0.18, Neck: 0.25, Head: 0.3 };
+
+interface Look {
+  model: 'men' | 'women';
+  /** Pièces du modèle à assembler ; les autres sont retirées. */
+  parts: readonly string[];
+  skin: string;
+  hair: string;
+}
+
+const LOOKS: readonly Look[] = [
+  { model: 'men', parts: ['short-hair-head', 'suit-body', 'suit-legs', 'suit-feet'], skin: '#f0c4a0', hair: '#3a2618' },
+  { model: 'women', parts: ['bob-head', 'tshirt-body', 'trousers-legs', 'shoes-feet'], skin: '#8d5a3b', hair: '#17120f' },
+  { model: 'men', parts: ['ponytail-head', 'tshirt-body', 'jeans-legs', 'sneakers-feet'], skin: '#d9a07a', hair: '#7a4a24' },
+  { model: 'women', parts: ['bun-head', 'dress-body', 'dress-legs', 'pumps-feet'], skin: '#f3d2b5', hair: '#d8b25e' },
+  { model: 'men', parts: ['bearded-head', 'suit-body', 'suit-legs', 'suit-feet'], skin: '#5f3d2a', hair: '#1d1a1a' },
+];
+
+/** Couleur de chaque matériau des modèles, d'après son nom. */
+function colorsOf(look: Look, shirt: string): Record<string, string> {
+  return {
+    Top: shirt,
+    Skin: look.skin,
+    Stubble: look.skin,
+    Hair: look.hair,
+    HairShade: look.hair,
+    Brows: look.hair,
+    Eyes: '#1b1b1f',
+    Shirt: '#f5f5f0',
+    Tie: '#1d2a44',
+    Belt: '#f5f5f0',
+    Trousers: '#2b3242',
+    Shoes: '#1f2129',
+    Soles: '#f5f5f0',
+  };
+}
+
+/** Ce qui n'est pas du tissu mat. */
+const ROUGHNESS: Record<string, number> = { Skin: 0.55, Stubble: 0.7, Hair: 0.75, HairShade: 0.75, Eyes: 0.1, Shoes: 0.5 };
 
 export interface CharactersView {
   swing(playerId: number): void;
@@ -27,16 +73,29 @@ export interface CharactersView {
 
 interface Rig {
   root: TransformNode;
-  torso: TransformNode;
-  hip: TransformNode;
-  knee: TransformNode;
-  arms: [TransformNode, TransformNode];
+  /** Le modèle dans `root`, décalé pendant la frappe. */
+  body: TransformNode;
+  poser: Poser;
+  spine: { node: TransformNode; bend: number }[];
+  /** Vitesse lissée, dans le repère du joueur. Null avant la première image. */
+  velocity: { side: number; front: number } | null;
+  stride: number;
   /** Temps écoulé depuis la dernière frappe. */
   sinceKick: number;
+  kick: { progress: number; weight: number };
 }
 
-export function buildCharacters(stage: Stage, count: number): CharactersView {
-  const rigs = Array.from({ length: count }, (_, id) => buildRig(stage, id));
+export async function buildCharacters(stage: Stage, count: number): Promise<CharactersView> {
+  const load = (url: string) => LoadAssetContainerAsync(url, stage.scene, { pluginExtension: '.glb' });
+  const [men, women] = await Promise.all([load(menUrl), load(womenUrl)]);
+  const models = { men, women };
+  const rigs = Array.from({ length: count }, (_, id) => {
+    const look = LOOKS[id % LOOKS.length]!;
+    return buildRig(stage, models[look.model], look, id);
+  });
+  // Chaque joueur a sa copie, qui partage la géométrie : ne libérer que les matériaux d'origine.
+  for (const model of [men, women]) for (const material of model.materials) material.dispose();
+
   let mood: 'joy' | 'dismay' = 'joy';
   let sinceMood = Infinity;
   let clock = 0;
@@ -61,100 +120,108 @@ export function buildCharacters(stage: Stage, count: number): CharactersView {
       rigs.forEach((rig, id) => {
         const spot = positions[id];
         if (!spot) return;
-        const distance = Math.hypot(spot.x, spot.z) || 1;
-        const outward = { x: spot.x / distance, z: spot.z / distance };
-        const hop = joy * Math.abs(Math.sin(clock * 9 + id)) * 0.28;
-        rig.root.position.set(spot.x + outward.x * BODY_OFFSET, hop, spot.z + outward.z * BODY_OFFSET);
-        rig.root.rotation.y = Math.atan2(-outward.x, -outward.z);
-
+        const { poser } = rig;
         rig.sinceKick += seconds;
-        const pose = legPose(state, id, rig.sinceKick);
-        const ease = 1 - Math.exp(-28 * seconds);
-        rig.hip.rotation.x += (pose.hip - rig.hip.rotation.x) * ease;
-        rig.knee.rotation.x += (pose.knee - rig.knee.rotation.x) * ease;
 
-        const lift = Math.max(0, rig.hip.rotation.x / CONTACT.hip);
-        const breath = Math.sin(clock * 2.2 + id * 1.3);
-        rig.torso.rotation.x = -0.16 * lift + 0.4 * dismay + 0.015 * breath;
-        rig.arms.forEach((arm, side) => {
-          const sign = side === 0 ? -1 : 1;
-          arm.rotation.z = sign * (0.14 + 0.75 * lift + 0.03 * breath);
-          arm.rotation.x = -2.8 * joy + 0.15 * dismay;
-        });
+        const hop = joy * Math.abs(Math.sin(clock * 9 + id)) * 0.28;
+        const { side, front } = place(rig, spot, hop, seconds);
+        poser.set('idle', (clock / IDLE_SECONDS + id * 0.23) % 1);
+
+        const speed = Math.hypot(side, front);
+        const run = Math.min(1, speed / PLAY.stepSpeed);
+        if (run > 0.01) {
+          rig.stride = (rig.stride + seconds / STRIDE_SECONDS) % 1;
+          poser.blend(side < 0 ? 'runLeft' : 'runRight', rig.stride, run);
+          poser.blend(front < 0 ? 'runBack' : 'runForward', rig.stride, run * (front / speed) ** 2);
+        }
+
+        updateKick(rig, kickProgress(state, id, rig.sinceKick), seconds);
+        if (rig.kick.weight > 0.01) poser.blend('kick', rig.kick.progress, rig.kick.weight);
+        rig.body.position.x = -FOOT_SIDE * rig.kick.weight;
+
+        if (joy > 0) poser.blend('cheer', sinceMood / MOOD_SECONDS, Math.min(1, 2 * joy));
+        poser.settle();
+        for (const { node, bend } of rig.spine) node.addRotation(bend * dismay, 0, 0);
       });
     },
   };
 }
 
-function legPose(state: GameState, id: number, sinceKick: number): { hip: number; knee: number } {
-  if (sinceKick < SWING_SECONDS) {
-    const amount = 1 - Math.max(0, (sinceKick - 0.1) / (SWING_SECONDS - 0.1));
-    return { hip: CONTACT.hip * amount, knee: CONTACT.knee * amount };
+/** Place le joueur face à la poubelle et renvoie sa vitesse, vers sa droite et vers l'avant. */
+function place(rig: Rig, spot: Vec3, height: number, seconds: number): { side: number; front: number } {
+  const distance = Math.hypot(spot.x, spot.z) || 1;
+  const outward = { x: spot.x / distance, z: spot.z / distance };
+  const x = spot.x + outward.x * BODY_OFFSET;
+  const z = spot.z + outward.z * BODY_OFFSET;
+  const dx = x - rig.root.position.x;
+  const dz = z - rig.root.position.z;
+  rig.root.position.set(x, height, z);
+  rig.root.rotation.y = Math.atan2(-outward.x, -outward.z);
+
+  if (!rig.velocity) {
+    rig.velocity = { side: 0, front: 0 };
+  } else if (seconds > 0) {
+    const ease = 1 - Math.exp(-14 * seconds);
+    rig.velocity.side += ((dz * outward.x - dx * outward.z) / seconds - rig.velocity.side) * ease;
+    rig.velocity.front += (-(dx * outward.x + dz * outward.z) / seconds - rig.velocity.front) * ease;
   }
-  if (id !== state.active) return REST;
-  // Au service, le ballon est en équilibre sur le pied.
-  if (state.phase === 'service') return CONTACT;
-  return state.buffered ? WINDUP : REST;
+  return rig.velocity;
 }
 
-function buildRig({ scene, shadows }: Stage, id: number): Rig {
-  const skins = ['#f0c4a0', '#8d5a3b', '#d9a07a', '#f3d2b5', '#5f3d2a'];
-  const hairs = ['#3a2618', '#17120f', '#7a4a24', '#d8b25e', '#1d1a1a'];
-  const shirt = flat(scene, SHIRTS[id % SHIRTS.length]!);
-  const skin = flat(scene, skins[id % skins.length]!);
-  const hair = flat(scene, hairs[id % hairs.length]!);
-  const trousers = flat(scene, '#2b3242');
-  const shoe = flat(scene, '#f5f5f0');
-  const tie = flat(scene, '#1d2a44');
+/** Fondu rapide vers la frappe, pour qu'un appui tardif touche quand même le ballon, et retour plus doux. */
+function updateKick({ kick }: Rig, progress: number | null, seconds: number): void {
+  if (progress !== null) kick.progress = progress;
+  const kicking = progress !== null && progress < KICK_RECOVERY;
+  kick.weight += ((kicking ? 1 : 0) - kick.weight) * (1 - Math.exp(-(kicking ? 28 : 9) * seconds));
+}
 
+function buildRig({ scene, cast }: Stage, model: AssetContainer, look: Look, id: number): Rig {
   const root = new TransformNode(`player-${id}`, scene);
-  const node = (parent: TransformNode, x: number, y: number, z = 0) => {
-    const created = new TransformNode('joint', scene);
-    created.parent = parent;
-    created.position.set(x, y, z);
-    return created;
-  };
-  const attach = (mesh: Mesh, material: Mesh['material'], parent: TransformNode, x: number, y: number, z = 0) => {
-    mesh.material = material;
-    mesh.parent = parent;
-    mesh.position.set(x, y, z);
-    mesh.receiveShadows = true;
-    shadows.addShadowCaster(mesh);
-    return mesh;
-  };
-  const limb = (top: number, bottom: number, height: number) => {
-    const mesh = CreateCylinder('limb', { diameterTop: top, diameterBottom: bottom, height, tessellation: 7 }, scene);
-    mesh.convertToFlatShadedMesh();
-    return mesh;
-  };
-  const box = (width: number, height: number, depth: number) => CreateBox('box', { width, height, depth }, scene);
+  const body = new TransformNode('body', scene);
+  body.parent = root;
 
-  const leg = (x: number) => {
-    const hip = node(root, x, 0.84);
-    attach(limb(0.19, 0.15, 0.42), trousers, hip, 0, -0.2);
-    const knee = node(hip, 0, -0.4);
-    attach(limb(0.15, 0.12, 0.38), trousers, knee, 0, -0.18);
-    attach(box(0.13, 0.09, 0.27), shoe, knee, 0, -0.395, 0.06);
-    return { hip, knee };
+  // De vraies copies et non des instances : chaque joueur a son squelette et ses couleurs.
+  const copy = model.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
+  for (const node of copy.rootNodes) node.parent = body;
+  const poser = createPoser(body, copy.animationGroups);
+  for (const group of copy.animationGroups) group.dispose();
+
+  const colors = colorsOf(look, SHIRTS[id % SHIRTS.length]!);
+  const materials = new Map<string, PBRMaterial>();
+  const paint = (name: string) => {
+    let material = materials.get(name);
+    if (!material) {
+      const color = colors[name];
+      if (!color) throw new Error(`Matériau sans couleur : ${name}`);
+      material = surface(scene, color, { roughness: ROUGHNESS[name] ?? 0.85 });
+      materials.set(name, material);
+    }
+    return material;
   };
-  leg(-0.12);
-  const kicking = leg(0.12);
+  for (const mesh of body.getChildMeshes()) {
+    if (!mesh.skeleton) continue;
+    // Une pièce à plusieurs matériaux est découpée en `nom_primitive0`, `nom_primitive1`…
+    if (!look.parts.includes(mesh.name.replace(/_primitive\d+$/, ''))) {
+      mesh.dispose();
+      continue;
+    }
+    mesh.material = paint(mesh.material!.name);
+    // Les bras levés sortent du volume calculé au repos.
+    mesh.alwaysSelectAsActiveMesh = true;
+    cast(mesh);
+  }
 
-  const torso = node(root, 0, 0.84);
-  const chest = attach(limb(0.46, 0.34, 0.56), shirt, torso, 0, 0.3);
-  chest.scaling.z = 0.66;
-  attach(box(0.07, 0.34, 0.02), tie, torso, 0, 0.34, 0.145).rotation.x = -0.09;
-  attach(limb(0.12, 0.12, 0.1), skin, torso, 0, 0.61);
-  attach(CreateIcoSphere('head', { radius: 0.17, subdivisions: 2, flat: true }, scene), skin, torso, 0, 0.77);
-  const cap = attach(CreateIcoSphere('hair', { radius: 0.18, subdivisions: 2, flat: true }, scene), hair, torso, 0, 0.82, -0.035);
-  cap.scaling.y = 0.8;
-
-  const arm = (side: number) => {
-    const shoulder = node(torso, side * 0.24, 0.52);
-    attach(limb(0.13, 0.1, 0.3), shirt, shoulder, 0, -0.14);
-    attach(limb(0.085, 0.07, 0.26), skin, shoulder, 0, -0.4);
-    return shoulder;
+  const spine = body
+    .getChildTransformNodes(false, (node) => node.name in SLUMP)
+    .map((node) => ({ node: node as TransformNode, bend: SLUMP[node.name]! }));
+  return {
+    root,
+    body,
+    poser,
+    spine,
+    velocity: null,
+    stride: 0,
+    sinceKick: Infinity,
+    kick: { progress: 0, weight: 0 },
   };
-
-  return { root, torso, hip: kicking.hip, knee: kicking.knee, arms: [arm(-1), arm(1)], sinceKick: Infinity };
 }

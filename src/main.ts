@@ -3,6 +3,7 @@ import { buildBall } from './render/ball';
 import { buildBin } from './render/bin';
 import { createCameraRig } from './render/camera';
 import { BODY_OFFSET, buildCharacters } from './render/characters';
+import { createEffects } from './render/effects';
 import { buildMarkers } from './render/markers';
 import { buildRoom } from './render/room';
 import { createStage } from './render/scene';
@@ -19,14 +20,20 @@ const STEP_MS = DT * 1000;
 const MAX_LAG_MS = 100;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const overlay = document.querySelector<HTMLElement>('#hud')!;
 const stage = createStage(canvas);
 const rig = createCameraRig(stage, canvas);
 buildRoom(stage);
 const bin = buildBin(stage);
 const ball = buildBall(stage);
-const characters = buildCharacters(stage, PLAYER_COUNT);
+const characters = await buildCharacters(stage, PLAYER_COUNT).catch((error: unknown) => {
+  overlay.textContent = 'Impossible de charger les personnages. Recharge la page pour réessayer.';
+  throw error;
+});
 const markers = buildMarkers(stage);
-const hud = createHud(document.querySelector<HTMLElement>('#hud')!);
+// Attend aussi la compilation des shaders : le jeu ne démarre pas sur des saccades.
+const effects = await createEffects(stage);
+const hud = createHud(overlay);
 
 const state = createGame(Date.now());
 let best = Number(localStorage.getItem(BEST_KEY)) || 0;
@@ -76,6 +83,7 @@ let lastFrame = clock;
 
 stage.engine.runRenderLoop(() => {
   const now = performance.now();
+  effects.watch(now - lastFrame);
   const seconds = Math.min(MAX_LAG_MS, now - lastFrame) / 1000;
   lastFrame = now;
   clock = Math.max(clock, now - MAX_LAG_MS);

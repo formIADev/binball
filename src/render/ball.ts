@@ -1,25 +1,24 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Axis, Space } from '@babylonjs/core/Maths/math.axis';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
 import { BALL } from '../sim/config';
 import type { Vec3 } from '../sim/types';
-import { BALL_COLOR, flat } from './palette';
+import { BALL_COLOR, linear, surface } from './palette';
 import type { Stage } from './scene';
 
 export interface BallView {
   update(position: Vec3, velocity: Vec3, seconds: number): void;
 }
 
-export function buildBall({ scene, shadows }: Stage): BallView {
+export function buildBall({ scene, cast }: Stage): BallView {
   const mesh = CreateIcoSphere('ball', { radius: BALL.radius, subdivisions: 2, flat: true, updatable: true }, scene);
-  mesh.material = flat(scene, '#ffffff', 0.2);
-  shadows.addShadowCaster(mesh);
+  mesh.material = surface(scene, '#ffffff', { roughness: 0.55, glow: 0.05 });
+  cast(mesh);
 
   // Facettes de deux teintes, pour que la rotation se voie.
-  const light = Color3.FromHexString(BALL_COLOR);
-  const pale = Color3.FromHexString('#fff3dc');
+  const light = linear(BALL_COLOR);
+  const pale = linear('#fff3dc');
   const colors: number[] = [];
   const faces = mesh.getTotalVertices() / 3;
   for (let face = 0; face < faces; face++) {
