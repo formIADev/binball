@@ -139,6 +139,12 @@ body {
   color: var(--ink-soft);
 }
 
+/* Type de passe sélectionné : même bleu que la trajectoire affichée. */
+.keys .on {
+  color: #5fd0ff;
+  font-weight: 600;
+}
+
 kbd {
   display: inline-block;
   min-width: 1.7em;

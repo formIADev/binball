@@ -5,6 +5,8 @@ export interface Vec3 {
 }
 
 export type KickKind = 'pass' | 'shot';
+/** `normal`, `lob` (en cloche) ou `direct` (tendue). */
+export type PassStyle = 'normal' | 'lob' | 'direct';
 export type Quality = 'perfect' | 'good' | 'poor';
 
 /**
@@ -16,7 +18,7 @@ export type Quality = 'perfect' | 'good' | 'poor';
 export type Phase = 'service' | 'rally' | 'shot' | 'pause';
 
 export type Command =
-  | { playerId: number; kind: 'pass'; target: number }
+  | { playerId: number; kind: 'pass'; target: number; style: PassStyle }
   | { playerId: number; kind: 'shot' };
 
 export interface Ball {
@@ -63,8 +65,15 @@ export interface GameState {
 
 export type GameEvent =
   | { type: 'service'; playerId: number }
-  /** `quality` vaut null pour un service, qui n'a pas de timing. */
-  | { type: 'kick'; playerId: number; kind: KickKind; target: number | null; quality: Quality | null }
+  /** `quality` vaut null pour un service, qui n'a pas de timing ; `style` et `target` pour un tir. */
+  | {
+      type: 'kick';
+      playerId: number;
+      kind: KickKind;
+      style: PassStyle | null;
+      target: number | null;
+      quality: Quality | null;
+    }
   /** La passe reçue est hors de portée. */
   | { type: 'miss'; playerId: number }
   | { type: 'rim'; speed: number }

@@ -25,18 +25,27 @@ Tu contrôles les cinq joueurs à tour de rôle : dès qu'une passe part, tu pre
 | Action | Clavier | Souris |
 |---|---|---|
 | Viser un coéquipier | ← → (ou Q D) | Pointer le coéquipier |
-| Passe | Espace | Clic gauche |
+| Passe normale | Espace | Clic gauche |
+| Passe en cloche | ↑ (ou Z) maintenu + Espace | Z maintenu + clic gauche |
+| Passe directe | ↓ (ou S) maintenu + Espace | S maintenu + clic gauche |
 | Tir dans la poubelle | Entrée | Clic droit |
 
 - À chaque réception, appuie quand l'anneau qui se resserre rejoint l'anneau fixe. Vert : parfait, jaune : bon, orange : limite. Moins c'est précis, plus le ballon est dispersé.
 - Seul le premier appui compte. En avance, la frappe part quand même au contact ; trop en retard, le ballon touche le sol.
-- Une passe compte quand le receveur frappe à son tour : +10 dans la cagnotte (+20 si elle était parfaite) et +1 au multiplicateur.
+- Une passe compte quand le receveur frappe à son tour : elle remplit la cagnotte et ajoute 1 au multiplicateur.
+
+  | Passe | Vol | Gain | Si parfaite | Caractère |
+  |---|---|---|---|---|
+  | En cloche | 1,4 s | +5 | +10 | Du temps pour viser, peu dispersée |
+  | Normale | 1,1 s | +10 | +20 | Équilibrée |
+  | Directe | 0,7 s | +15 | +30 | Peu de temps, très dispersée si elle est ratée |
+
 - Un panier rapporte cagnotte × multiplicateur. Si le ballon touche le sol, la série est perdue, mais pas le score.
 
 ## Organisation du code
 
 - `src/sim/` : règles et physique, en TypeScript pur, sans Babylon ni DOM. `step(state, commands)` avance d'un tick (120 par seconde). L'état est sérialisable et une partie est rejouable à partir de sa graine : c'est la base prévue pour le jeu en ligne.
 - `src/sim/config.ts` : tous les réglages de gameplay.
-- `src/render/` : scène Babylon, construite dans le code.
+- `src/render/` : scène Babylon, construite dans le code. La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
 - `src/input/` : clavier et souris, traduits en commandes.
 - `src/ui/` : affichage du score.

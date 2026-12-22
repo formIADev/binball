@@ -1,7 +1,8 @@
-import type { GameEvent, GameState, Quality } from '../sim/types';
+import { PASSES } from '../sim/config';
+import type { GameEvent, GameState, PassStyle, Quality } from '../sim/types';
 
 export interface Hud {
-  update(state: GameState, best: number): void;
+  update(state: GameState, best: number, style: PassStyle): void;
   announce(event: GameEvent): void;
 }
 
@@ -23,7 +24,9 @@ export function createHud(root: HTMLElement): Hud {
     <p class="hint" data-hint></p>
     <ul class="keys">
       <li><kbd>←</kbd><kbd>→</kbd> ou souris : viser</li>
-      <li><kbd>Espace</kbd> ou clic gauche : passe</li>
+      <li data-pass="normal"><kbd>Espace</kbd> ou clic gauche : passe (+${PASSES.normal.points})</li>
+      <li data-pass="lob"><kbd>↑</kbd> maintenu : en cloche (+${PASSES.lob.points})</li>
+      <li data-pass="direct"><kbd>↓</kbd> maintenu : directe (+${PASSES.direct.points})</li>
       <li><kbd>Entrée</kbd> ou clic droit : tir</li>
     </ul>`;
 
@@ -35,6 +38,7 @@ export function createHud(root: HTMLElement): Hud {
   const multiplier = find('multiplier');
   const feedback = find('feedback');
   const hint = find('hint');
+  const passes = root.querySelectorAll<HTMLElement>('[data-pass]');
 
   /** Pourquoi le ballon va tomber, connu avant qu'il touche le sol. */
   let dropReason = '';
@@ -57,7 +61,8 @@ export function createHud(root: HTMLElement): Hud {
   };
 
   return {
-    update(state, bestScore) {
+    update(state, bestScore, style) {
+      for (const item of passes) item.classList.toggle('on', item.dataset.pass === style);
       write(score, String(state.score));
       write(best, String(bestScore));
       write(pot, String(state.pot));

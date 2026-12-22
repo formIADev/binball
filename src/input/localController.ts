@@ -1,14 +1,17 @@
-import type { Command, GameState, KickKind } from '../sim/types';
+import type { Command, GameState, KickKind, PassStyle } from '../sim/types';
 
 interface Press {
   /** Horodatage de l'événement, dans la même horloge que `performance.now()`. */
   time: number;
   kind: KickKind;
+  style: PassStyle;
 }
 
 export interface LocalController {
   /** Coéquipier visé pour le prochain appui. */
   readonly target: number;
+  /** Type de passe choisi, selon la touche maintenue. */
+  readonly style: PassStyle;
   /** Garde la visée valide : le joueur actif change à chaque passe. */
   sync(state: GameState): void;
   /** Commandes dont l'appui est antérieur à `time`, à appliquer au tick courant. */
@@ -20,6 +23,8 @@ const SHOT_KEYS = new Set(['Enter', 'NumpadEnter']);
 // Codes physiques : KeyA est la touche Q d'un clavier AZERTY.
 const LEFT_KEYS = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT_KEYS = new Set(['ArrowRight', 'KeyD']);
+/** À maintenir pendant l'appui. KeyW est la touche Z d'un clavier AZERTY. */
+const STYLE_KEYS: Record<string, PassStyle> = { ArrowUp: 'lob', KeyW: 'lob', ArrowDown: 'direct', KeyS: 'direct' };
 
 /**
  * Traduit clavier et souris en commandes pour le joueur actif. La simulation ignore
@@ -32,6 +37,8 @@ export function createLocalController(
   const presses: Press[] = [];
   let latest: GameState | null = null;
   let target = -1;
+  /** Touches de type maintenues, la plus récente en dernier. */
+  const held = new Set<string>();
   /** Dernière position de la souris, ou null si le clavier a visé en dernier. */
   let pointer: { x: number; y: number } | null = null;
 
@@ -57,12 +64,23 @@ export function createLocalController(
     target = ordered[next % ordered.length]!;
   }
 
+  function currentStyle(): PassStyle {
+    return STYLE_KEYS[[...held].at(-1) ?? ''] ?? 'normal';
+  }
+
   /** Plafonné à maintenant : un horodatage en avance retarderait la frappe d'autant. */
   function press(event: Event, kind: KickKind): void {
-    presses.push({ time: Math.min(event.timeStamp, performance.now()), kind });
+    presses.push({ time: Math.min(event.timeStamp, performance.now()), kind, style: currentStyle() });
   }
 
   window.addEventListener('keydown', (event) => {
+    // Laisse au navigateur ses raccourcis (Ctrl+S, Ctrl+D…).
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code in STYLE_KEYS) {
+      event.preventDefault();
+      held.add(event.code);
+      return;
+    }
     const pass = PASS_KEYS.has(event.code);
     const shot = SHOT_KEYS.has(event.code);
     const left = LEFT_KEYS.has(event.code);
@@ -73,6 +91,9 @@ export function createLocalController(
     if (pass || shot) press(event, pass ? 'pass' : 'shot');
     else if (latest) moveAim(latest, left ? -1 : 1);
   });
+
+  window.addEventListener('keyup', (event) => held.delete(event.code));
+  window.addEventListener('blur', () => held.clear());
 
   const point = (event: MouseEvent) => {
     const bounds = surface.getBoundingClientRect();
@@ -92,6 +113,9 @@ export function createLocalController(
     get target() {
       return target;
     },
+    get style() {
+      return currentStyle();
+    },
     sync(state) {
       latest = state;
       if (target !== state.active && state.players[target]) return;
@@ -101,9 +125,9 @@ export function createLocalController(
     take(state, time) {
       const commands: Command[] = [];
       while (presses[0] && presses[0].time <= time) {
-        const { kind } = presses.shift()!;
+        const { kind, style } = presses.shift()!;
         const playerId = state.active;
-        commands.push(kind === 'pass' ? { playerId, kind, target } : { playerId, kind });
+        commands.push(kind === 'pass' ? { playerId, kind, target, style } : { playerId, kind });
       }
       return commands;
     },

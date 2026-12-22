@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { integrate, solveLaunch } from './ballistics';
 import { enteredBin } from './collisions';
-import { BALL, BIN, PLAY, PLAYER_COUNT, ROOM, TICK_RATE, TIMING } from './config';
+import { BALL, BIN, PASSES, PLAY, PLAYER_COUNT, ROOM, TICK_RATE, TIMING } from './config';
 import { nextRandom } from './rng';
 import { createGame, judgeTiming, step } from './step';
-import type { Command, GameEvent, GameState } from './types';
+import type { Command, GameEvent, GameState, PassStyle } from './types';
 
 const ids = Array.from({ length: PLAYER_COUNT }, (_, i) => i);
 const pairs = ids.flatMap((from) => ids.filter((to) => to !== from).map((to) => [from, to] as const));
 
-type Play = { kind: 'pass'; target: number } | { kind: 'shot' };
+const styles = Object.keys(PASSES) as PassStyle[];
+const passes = pairs.flatMap(([from, to]) => styles.map((style) => [style, from, to] as const));
+
+type Play = { kind: 'pass'; target: number; style?: PassStyle } | { kind: 'shot' };
 
 const run = (state: GameState, commands: Command[] = []) => step(state, commands);
-const order = (state: GameState, play: Play): Command => ({ ...play, playerId: state.active });
+const order = (state: GameState, play: Play): Command =>
+  play.kind === 'pass' ? { style: 'normal', ...play, playerId: state.active } : { ...play, playerId: state.active };
 
 /** Avance jusqu'à ce que la condition soit vraie, et renvoie les événements traversés. */
 function advance(state: GameState, until: () => boolean, limit = 10 * TICK_RATE): GameEvent[] {
@@ -35,24 +39,25 @@ function playAt(state: GameState, play: Play, offset = 0): GameEvent[] {
   return events;
 }
 
-const serve = (state: GameState, target: number) => run(state, [order(state, { kind: 'pass', target })]);
+const serve = (state: GameState, target: number, style: PassStyle = 'normal') =>
+  run(state, [order(state, { kind: 'pass', target, style })]);
 const types = (events: GameEvent[]) => events.map((e) => e.type);
 
 describe('balistique', () => {
   it('atteint la cible au nombre de ticks annoncé', () => {
     const from = { x: 3, y: 0.7, z: -1 };
     const to = { x: -2, y: 0.45, z: 2 };
-    const { velocity, ticks } = solveLaunch(from, to, PLAY.apexHeight);
+    const { velocity, ticks } = solveLaunch(from, to, PLAY.shotApex);
     const ball = { p: { ...from }, v: velocity };
     for (let i = 0; i < ticks; i++) integrate(ball);
     expect(Math.hypot(ball.p.x - to.x, ball.p.y - to.y, ball.p.z - to.z)).toBeLessThan(1e-9);
   });
 
-  it.each(pairs)('la passe %i → %i évite la poubelle et le plafond', (from, to) => {
+  it.each(passes)('la passe %s %i → %i évite la poubelle et le plafond', (style, from, to) => {
     const state = createGame(1);
     state.active = from;
     state.ball.p = { ...state.players[from]!.home, y: PLAY.kickHeight };
-    serve(state, to);
+    serve(state, to, style);
     let highest = 0;
     const events = advance(state, () => {
       highest = Math.max(highest, state.ball.p.y);
@@ -62,9 +67,9 @@ describe('balistique', () => {
     expect(highest).toBeLessThan(ROOM.height - BALL.radius);
   });
 
-  it('laisse à un joueur qui réagit à l’anneau le temps de frapper', () => {
+  it.each(styles)('laisse à un joueur qui réagit à l’anneau le temps de frapper (%s)', (style) => {
     const state = createGame(1);
-    serve(state, 2);
+    serve(state, 2, style);
     const ideal = state.flight!.contactTick - SWING;
     advance(state, () => state.phase === 'pause');
     expect((state.tick - ideal) / TICK_RATE).toBeGreaterThan(0.22);
@@ -116,7 +121,7 @@ describe('règles', () => {
 
   it('ignore les commandes d’un joueur qui n’est pas actif', () => {
     const state = createGame(1);
-    expect(run(state, [{ playerId: 2, kind: 'pass', target: 1 }])).toEqual([]);
+    expect(run(state, [{ playerId: 2, kind: 'pass', target: 1, style: 'normal' }])).toEqual([]);
     expect(state.phase).toBe('service');
   });
 
@@ -155,7 +160,7 @@ describe('règles', () => {
     advance(state, () => state.tick === contact - SWING);
     run(state, [order(state, { kind: 'pass', target: 1 })]);
     const events = advance(state, () => state.tick > contact);
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', target: 4, quality: 'poor' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, quality: 'poor' });
   });
 
   it('ignore un double appui juste après la frappe, sans consommer l’essai', () => {
@@ -170,7 +175,7 @@ describe('règles', () => {
     serve(state, 2);
     const contact = state.flight!.contactTick;
     const events = playAt(state, { kind: 'pass', target: 4 }, -10);
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', target: 4, quality: 'good' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, quality: 'good' });
     expect(state.flight!.startTick).toBe(contact);
   });
 
@@ -189,11 +194,41 @@ describe('règles', () => {
     expect(judgeTiming(-1)).toBe('poor');
   });
 
-  it('une bonne passe reste toujours à portée du receveur', () => {
+  it('la passe directe est la plus rapide, la passe en cloche la plus lente', () => {
+    const duration = (style: PassStyle) => {
+      const state = createGame(1);
+      serve(state, 2, style);
+      return state.flight!.contactTick;
+    };
+    expect(duration('direct')).toBeLessThan(duration('normal') * 0.75);
+    expect(duration('lob')).toBeGreaterThan(duration('normal') * 1.2);
+  });
+
+  it('chaque type de passe rapporte ses points, doublés si elle est parfaite', () => {
+    const state = createGame(1);
+    serve(state, 2, 'lob');
+    playAt(state, { kind: 'pass', target: 4, style: 'direct' });
+    expect(state.pot).toBe(5);
+    playAt(state, { kind: 'pass', target: 1, style: 'lob' });
+    expect(state.pot).toBe(5 + 30);
+    playAt(state, { kind: 'shot' });
+    expect(state.pot).toBe(5 + 30 + 10);
+  });
+
+  it('une passe en cloche reste à portée du receveur même si la frappe est limite', () => {
     for (let seed = 0; seed < 300; seed++) {
       const state = createGame(seed);
       serve(state, 2);
-      playAt(state, { kind: 'pass', target: 4 }, -10);
+      playAt(state, { kind: 'pass', target: 4, style: 'lob' }, -30);
+      expect(types(playAt(state, { kind: 'shot' }))).toContain('kick');
+    }
+  });
+
+  it.each(styles)('une bonne passe reste toujours à portée du receveur (%s)', (style) => {
+    for (let seed = 0; seed < 300; seed++) {
+      const state = createGame(seed);
+      serve(state, 2);
+      playAt(state, { kind: 'pass', target: 4, style }, -10);
       const events = playAt(state, { kind: 'pass', target: 1 });
       expect(types(events)).toContain('kick');
     }
@@ -231,7 +266,8 @@ describe('robustesse', () => {
       const wait = state.flight ? state.flight.contactTick - state.tick : 0;
       if (wait < 20 && nextRandom(dice) < 0.08) {
         const target = (state.active + 1 + Math.floor(nextRandom(dice) * 4)) % PLAYER_COUNT;
-        commands.push(order(state, nextRandom(dice) < 0.6 ? { kind: 'pass', target } : { kind: 'shot' }));
+        const style = styles[Math.floor(nextRandom(dice) * styles.length)]!;
+        commands.push(order(state, nextRandom(dice) < 0.6 ? { kind: 'pass', target, style } : { kind: 'shot' }));
       }
       const produced = step(state, commands);
       events.push(...produced);

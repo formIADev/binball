@@ -1,10 +1,12 @@
 import { createLocalController } from './input/localController';
 import { buildBall } from './render/ball';
 import { buildBin } from './render/bin';
+import { createCameraRig } from './render/camera';
 import { BODY_OFFSET, buildCharacters } from './render/characters';
 import { buildMarkers } from './render/markers';
 import { buildRoom } from './render/room';
 import { createStage } from './render/scene';
+import { shotTimeScale } from './render/slowMotion';
 import { DT, PLAY, PLAYER_COUNT } from './sim/config';
 import { createGame, step } from './sim/step';
 import type { GameEvent, Vec3 } from './sim/types';
@@ -18,6 +20,7 @@ const MAX_LAG_MS = 100;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const stage = createStage(canvas);
+const rig = createCameraRig(stage, canvas);
 buildRoom(stage);
 const bin = buildBin(stage);
 const ball = buildBall(stage);
@@ -32,7 +35,7 @@ const controller = createLocalController(canvas, (id) => {
   // Au niveau du torse, là où l'on pointe naturellement.
   const { home } = state.players[id]!;
   const scale = 1 + BODY_OFFSET / PLAY.circleRadius;
-  return stage.toScreen(home.x * scale, 1, home.z * scale);
+  return rig.toScreen(home.x * scale, 1, home.z * scale);
 });
 
 const snapshot = () => ({
@@ -47,6 +50,7 @@ const mix = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 
 function react(event: GameEvent): void {
   hud.announce(event);
+  rig.react(event);
   if (event.type === 'kick') characters.swing(event.playerId);
   if (event.type === 'rim') bin.shake(Math.min(0.6, event.speed / 6));
   if (event.type === 'floor') characters.react('dismay');
@@ -60,6 +64,11 @@ function react(event: GameEvent): void {
   }
 }
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const timeScale = () => (reducedMotion.matches ? 1 : shotTimeScale(state));
+/** Durée réelle d'un tick. Le ralenti étire les ticks, la simulation n'en sait rien. */
+const tickMs = () => STEP_MS / timeScale();
+
 let previous = snapshot();
 /** Instant réel jusqu'auquel la simulation a avancé. */
 let clock = performance.now();
@@ -71,8 +80,8 @@ stage.engine.runRenderLoop(() => {
   lastFrame = now;
   clock = Math.max(clock, now - MAX_LAG_MS);
 
-  while (clock + STEP_MS <= now) {
-    clock += STEP_MS;
+  while (clock + tickMs() <= now) {
+    clock += tickMs();
     controller.sync(state);
     previous = snapshot();
     const events = step(state, controller.take(state, clock));
@@ -82,12 +91,15 @@ stage.engine.runRenderLoop(() => {
   }
   controller.sync(state);
 
-  const alpha = (now - clock) / STEP_MS;
+  const alpha = (now - clock) / tickMs();
+  const gameSeconds = seconds * timeScale();
+  const ballPosition = mix(previous.ball, state.ball.p, alpha);
   const positions = state.players.map((player, id) => mix(previous.players[id]!, player.p, alpha));
-  ball.update(mix(previous.ball, state.ball.p, alpha), state.ball.v, seconds);
-  characters.update(state, positions, seconds);
-  markers.update(state, positions, state.attemptUsed ? null : controller.target, seconds);
-  bin.update(seconds);
-  hud.update(state, best);
+  rig.update(state, ballPosition, seconds);
+  ball.update(ballPosition, state.ball.v, gameSeconds);
+  characters.update(state, positions, gameSeconds);
+  markers.update(state, positions, state.attemptUsed ? null : controller, seconds);
+  bin.update(gameSeconds);
+  hud.update(state, best, controller.style);
   stage.scene.render();
 });

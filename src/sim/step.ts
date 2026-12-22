@@ -1,6 +1,6 @@
 import { solveLaunch, integrate } from './ballistics';
 import { enteredBin, resolveCollisions } from './collisions';
-import { BIN, DT, PLAY, PLAYER_COUNT, POINTS, SPREAD, TICK_RATE, TIMING } from './config';
+import { BIN, DT, PASSES, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SPREAD, TICK_RATE, TIMING } from './config';
 import { randomInDisc } from './rng';
 import type { Command, Flight, GameEvent, GameState, Player, Quality, Vec3 } from './types';
 
@@ -112,7 +112,8 @@ function kick(state: GameState, command: Command, quality: Quality | null, event
     state.multiplier++;
   }
 
-  const spread = randomInDisc(state, quality ? SPREAD[command.kind][quality] : 0);
+  const pass = command.kind === 'pass' ? PASSES[command.style] : null;
+  const spread = randomInDisc(state, quality ? SPREAD[command.kind][quality] * (pass?.spread ?? 1) : 0);
   const target = command.kind === 'pass' ? command.target : null;
   const aim: Vec3 = target === null
     ? { x: 0, y: BIN.height, z: 0 }
@@ -120,7 +121,7 @@ function kick(state: GameState, command: Command, quality: Quality | null, event
   aim.x += spread.x;
   aim.z += spread.z;
 
-  const { velocity, ticks } = solveLaunch(state.ball.p, aim, PLAY.apexHeight);
+  const { velocity, ticks } = solveLaunch(state.ball.p, aim, pass?.apex ?? PLAY.shotApex);
   state.ball.v = velocity;
   state.flight = {
     kind: command.kind,
@@ -128,13 +129,14 @@ function kick(state: GameState, command: Command, quality: Quality | null, event
     startTick: state.tick,
     contactTick: state.tick + ticks,
     contactPoint: aim,
-    points: quality === 'perfect' ? POINTS.perfectPass : POINTS.pass,
+    points: (pass?.points ?? 0) * (quality === 'perfect' ? PERFECT_FACTOR : 1),
   };
   state.buffered = null;
   state.attemptUsed = false;
   state.phase = target === null ? 'shot' : 'rally';
   if (target !== null) state.active = target;
-  events.push({ type: 'kick', playerId: command.playerId, kind: command.kind, target, quality });
+  const style = command.kind === 'pass' ? command.style : null;
+  events.push({ type: 'kick', playerId: command.playerId, kind: command.kind, style, target, quality });
 }
 
 function moveBall(state: GameState, events: GameEvent[]): void {

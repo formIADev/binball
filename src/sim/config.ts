@@ -1,3 +1,5 @@
+import type { PassStyle } from './types';
+
 /**
  * Tous les réglages de gameplay sont ici. Unités : mètres, secondes.
  *
@@ -41,7 +43,7 @@ export const BALL = {
 
 export const PLAY = {
   circleRadius: 3,
-  apexHeight: 2.4,
+  shotApex: 2.4,
   kickHeight: 0.85,
   /** Distance maximale que le receveur parcourt autour de sa place. */
   stepRadius: 0.6,
@@ -73,4 +75,14 @@ export const SPREAD = {
   shot: { perfect: 0, good: 0.28, poor: 0.6 },
 } as const;
 
-export const POINTS = { pass: 10, perfectPass: 20 } as const;
+/**
+ * Les trois passes. `apex` fixe la hauteur, donc la durée de vol ; `spread` multiplie
+ * la dispersion ; `points` est le gain, multiplié si la passe est parfaite.
+ * Avec `lob`, même une frappe limite reste à portée du receveur.
+ */
+export const PASSES: Record<PassStyle, { apex: number; spread: number; points: number }> = {
+  normal: { apex: 2.4, spread: 1, points: 10 },
+  lob: { apex: 3.2, spread: 0.6, points: 5 },
+  direct: { apex: 1.45, spread: 1.3, points: 15 },
+};
+export const PERFECT_FACTOR = 2;

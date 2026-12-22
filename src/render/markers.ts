@@ -1,18 +1,25 @@
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { BALL, GAME_SPEED, PLAY } from '../sim/config';
+import { solveLaunch } from '../sim/ballistics';
+import { BALL, DT, GAME_SPEED, GRAVITY, PASSES, PLAY } from '../sim/config';
 import { judgeTiming, timingOffset } from '../sim/step';
-import type { GameState, Quality, Vec3 } from '../sim/types';
+import type { GameState, PassStyle, Quality, Vec3 } from '../sim/types';
 import { BODY_OFFSET } from './characters';
 import { flat } from './palette';
 import type { Stage } from './scene';
 
+export interface Aim {
+  target: number;
+  style: PassStyle;
+}
+
 export interface MarkersView {
-  /** `target` : coéquipier visé par le joueur local, ou null s'il n'a rien à viser. */
-  update(state: GameState, positions: readonly Vec3[], target: number | null, seconds: number): void;
+  /** `aim` : passe préparée par le joueur local, ou null s'il n'a rien à viser. */
+  update(state: GameState, positions: readonly Vec3[], aim: Aim | null, seconds: number): void;
 }
 
 const QUALITY_COLORS: Record<Quality, Color3> = {
@@ -24,6 +31,7 @@ const SPENT = Color3.FromHexString('#ff5a5a');
 
 /** L'anneau commence à se resserrer ce temps avant l'appui idéal. */
 const LEAD_SECONDS = 0.9 / GAME_SPEED;
+const PREVIEW_DOTS = 16;
 const RING_RADIUS = BALL.radius + 0.07;
 
 export function buildMarkers({ scene }: Stage): MarkersView {
@@ -44,6 +52,20 @@ export function buildMarkers({ scene }: Stage): MarkersView {
   const arrow = CreateCylinder('arrow', { diameterTop: 0.26, diameterBottom: 0, height: 0.24, tessellation: 4 }, scene);
   arrow.material = targetMaterial;
 
+  const dots = Array.from({ length: PREVIEW_DOTS }, () => {
+    const dot = CreateIcoSphere('dot', { radius: 0.032, subdivisions: 1 }, scene);
+    dot.material = targetMaterial;
+    return dot;
+  });
+  /** Trajectoire de la passe préparée, sans dispersion. */
+  const preview = (from: Vec3, to: Vec3, style: PassStyle) => {
+    const { velocity, ticks } = solveLaunch(from, to, PASSES[style].apex);
+    dots.forEach((dot, i) => {
+      const t = ((i + 1) / (PREVIEW_DOTS + 1)) * ticks * DT;
+      dot.position.set(from.x + velocity.x * t, from.y + velocity.y * t - (GRAVITY * t * t) / 2, from.z + velocity.z * t);
+    });
+  };
+
   // Dans le plan de l'écran : l'anneau extérieur rejoint l'anneau fixe à l'instant de l'appui idéal.
   const timingMaterial = glow('#ffffff');
   const closing = ring(2 * RING_RADIUS, 0.03, timingMaterial);
@@ -57,7 +79,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
 
   let clock = 0;
   return {
-    update(state, positions, target, seconds) {
+    update(state, positions, aim, seconds) {
       clock += seconds;
       const place = (mesh: Mesh, id: number, y: number) => {
         const spot = positions[id]!;
@@ -70,12 +92,13 @@ export function buildMarkers({ scene }: Stage): MarkersView {
       activeRing.setEnabled(playing);
       place(activeRing, state.active, 0.03);
 
-      const aiming = target !== null && playing;
-      targetRing.setEnabled(aiming);
-      arrow.setEnabled(aiming);
+      const aiming = aim !== null && playing;
+      for (const mesh of [targetRing, arrow, ...dots]) mesh.setEnabled(aiming);
       if (aiming) {
-        place(targetRing, target, 0.03);
-        place(arrow, target, 2.12 + 0.06 * Math.sin(clock * 6));
+        const from = state.phase === 'rally' && state.flight ? state.flight.contactPoint : state.ball.p;
+        preview(from, { ...state.players[aim.target]!.home, y: PLAY.kickHeight }, aim.style);
+        place(targetRing, aim.target, 0.03);
+        place(arrow, aim.target, 2.12 + 0.06 * Math.sin(clock * 6));
         arrow.rotation.y = clock * 2;
       }
 
