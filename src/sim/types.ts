@@ -8,6 +8,13 @@ export type KickKind = 'pass' | 'shot';
 /** `normal`, `lob` (en cloche) ou `direct` (tendue). */
 export type PassStyle = 'normal' | 'lob' | 'direct';
 export type Quality = 'perfect' | 'good' | 'poor';
+/**
+ * Façon de jouer le ballon reçu :
+ * - `foot`    : bien placé, frappe du pied
+ * - `stretch` : ballon trop court ou trop écarté, jambe tendue
+ * - `thigh`   : ballon dans le corps, joué de la cuisse en reculant
+ */
+export type Touch = 'foot' | 'stretch' | 'thigh';
 
 /**
  * - `service` : le joueur actif tient le ballon et doit faire une passe
@@ -31,15 +38,28 @@ export interface Player {
   home: Vec3;
   /** Point de frappe actuel, au sol. */
   p: Vec3;
+  v: Vec3;
+}
+
+/** Ce que le receveur prévoit de faire, décidé dès la frappe de la passe. */
+export interface Reception {
+  touch: Touch;
+  /** Où il se place. Il n'y arrive pas toujours à temps. */
+  stance: Vec3;
+  /** Tick où il comprend où tombe le ballon, et se met à bouger. */
+  readTick: number;
 }
 
 export interface Flight {
   kind: KickKind;
   from: number;
   startTick: number;
-  /** Tick où le ballon atteint le point visé (hauteur de frappe, ou rebord pour un tir). */
+  /** Tick où le receveur doit toucher le ballon, ou arrivée au rebord pour un tir. */
   contactTick: number;
+  /** Position du ballon à ce tick. */
   contactPoint: Vec3;
+  /** Null pour un tir. */
+  reception: Reception | null;
   /** Points ajoutés à la cagnotte si le receveur frappe à son tour. */
   points: number;
 }
@@ -65,7 +85,7 @@ export interface GameState {
 
 export type GameEvent =
   | { type: 'service'; playerId: number }
-  /** `quality` vaut null pour un service, qui n'a pas de timing ; `style` et `target` pour un tir. */
+  /** `quality` et `touch` valent null pour un service, ballon au pied ; `style` et `target` pour un tir. */
   | {
       type: 'kick';
       playerId: number;
@@ -73,6 +93,7 @@ export type GameEvent =
       style: PassStyle | null;
       target: number | null;
       quality: Quality | null;
+      touch: Touch | null;
     }
   /** La passe reçue est hors de portée. */
   | { type: 'miss'; playerId: number }

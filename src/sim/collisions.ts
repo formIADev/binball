@@ -1,5 +1,5 @@
-import { BALL, BIN, ROOM } from './config';
-import type { Ball, Vec3 } from './types';
+import { BALL, BIN, BODY, ROOM } from './config';
+import type { Ball, Player, Vec3 } from './types';
 
 export interface Contacts {
   floor: boolean;
@@ -32,6 +32,23 @@ export function resolveCollisions(ball: Ball): Contacts {
   const binSpeed = collideBinShell(ball, inside ? BALL.insideBinBounce : BALL.rimBounce);
   collideRoom(ball);
   return { floor: collideGround(ball, inside), binSpeed };
+}
+
+/**
+ * Le ballon bute contre un joueur, assimilé à un cylindre. Seule la vitesse change : un
+ * ballon attendu sur la cuisse peut déjà être dans le cylindre, le déplacer se verrait.
+ */
+export function collideBody({ p, v }: Ball, player: Player): void {
+  if (p.y > BODY.height) return;
+  const scale = 1 + BODY.offset / (Math.hypot(player.p.x, player.p.z) || 1);
+  const dx = p.x - player.p.x * scale;
+  const dz = p.z - player.p.z * scale;
+  const distance = Math.hypot(dx, dz);
+  if (distance === 0 || distance > BODY.radius + BALL.radius) return;
+  const approach = -(v.x * dx + v.z * dz) / distance;
+  if (approach <= 0) return;
+  v.x += (dx / distance) * approach * (1 + BODY.bounce);
+  v.z += (dz / distance) * approach * (1 + BODY.bounce);
 }
 
 function collideGround(ball: Ball, inside: boolean): boolean {

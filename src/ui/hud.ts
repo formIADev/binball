@@ -1,5 +1,5 @@
 import { PASSES } from '../sim/config';
-import type { GameEvent, GameState, PassStyle, Quality } from '../sim/types';
+import type { GameEvent, GameState, PassStyle, Quality, Touch } from '../sim/types';
 
 export interface Hud {
   update(state: GameState, best: number, style: PassStyle): void;
@@ -9,6 +9,8 @@ export interface Hud {
 type Tone = Quality | 'bad' | 'basket';
 
 const QUALITY_LABELS: Record<Quality, string> = { perfect: 'Parfait !', good: 'Bon', poor: 'Limite' };
+/** Précise un geste difficile, qui rend la frappe moins précise. */
+const TOUCH_LABELS: Record<Touch, string> = { foot: '', stretch: ' · jambe tendue', thigh: ' · de la cuisse' };
 
 export function createHud(root: HTMLElement): Hud {
   root.innerHTML = `
@@ -77,7 +79,7 @@ export function createHud(root: HTMLElement): Hud {
           dropReason = event.kind === 'shot' ? 'tir manqué' : 'trop tard';
           if (event.quality) {
             knowsTiming = true;
-            say(QUALITY_LABELS[event.quality], event.quality);
+            say(QUALITY_LABELS[event.quality] + TOUCH_LABELS[event.touch ?? 'foot'], event.quality);
             replay(note, 'bump');
           }
           break;

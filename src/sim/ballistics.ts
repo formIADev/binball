@@ -28,3 +28,15 @@ export function integrate(ball: Ball): void {
   ball.p.z += ball.v.z * DT;
   ball.v.y -= GRAVITY * DT;
 }
+
+/** Nombre de ticks avant que le ballon redescende à la hauteur `y`. */
+export function ticksToHeight({ p, v }: Ball, y: number): number {
+  const time = (v.y + Math.sqrt(Math.max(0, v.y * v.y + 2 * GRAVITY * (p.y - y)))) / GRAVITY;
+  return Math.max(1, Math.round(time / DT));
+}
+
+/** Position du ballon en vol libre après `ticks`. */
+export function positionAfter({ p, v }: Ball, ticks: number): Vec3 {
+  const time = ticks * DT;
+  return { x: p.x + v.x * time, y: p.y + v.y * time - (GRAVITY * time * time) / 2, z: p.z + v.z * time };
+}

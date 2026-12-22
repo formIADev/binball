@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { integrate, solveLaunch } from './ballistics';
-import { enteredBin } from './collisions';
-import { BALL, BIN, PASSES, PLAY, PLAYER_COUNT, ROOM, TICK_RATE, TIMING } from './config';
+import { collideBody, enteredBin } from './collisions';
+import { BALL, BIN, BODY, PASSES, PLAY, PLAYER_COUNT, ROOM, TICK_RATE, TIMING } from './config';
+import { movePlayer, strain, toPlayerFrame } from './receive';
 import { nextRandom } from './rng';
 import { createGame, judgeTiming, step } from './step';
-import type { Command, GameEvent, GameState, PassStyle } from './types';
+import type { Command, GameEvent, GameState, PassStyle, Player, Quality, Touch } from './types';
 
 const ids = Array.from({ length: PLAYER_COUNT }, (_, i) => i);
 const pairs = ids.flatMap((from) => ids.filter((to) => to !== from).map((to) => [from, to] as const));
@@ -67,12 +68,14 @@ describe('balistique', () => {
     expect(highest).toBeLessThan(ROOM.height - BALL.radius);
   });
 
-  it.each(styles)('laisse à un joueur qui réagit à l’anneau le temps de frapper (%s)', (style) => {
-    const state = createGame(1);
-    serve(state, 2, style);
-    const ideal = state.flight!.contactTick - SWING;
-    advance(state, () => state.phase === 'pause');
-    expect((state.tick - ideal) / TICK_RATE).toBeGreaterThan(0.22);
+  it.each(styles)('laisse à un joueur qui réagit à l’anneau le temps de frapper, quel que soit le geste (%s)', (style) => {
+    for (let seed = 0; seed < 60; seed++) {
+      const state = createGame(seed);
+      serve(state, 2, style);
+      const ideal = state.flight!.contactTick - SWING;
+      advance(state, () => state.phase === 'pause');
+      expect((state.tick - ideal) / TICK_RATE).toBeGreaterThan(0.22);
+    }
   });
 });
 
@@ -93,6 +96,18 @@ describe('panier', () => {
       }
       return state.phase === 'service';
     });
+  });
+
+  it('un tir parfait marque toujours, même mal placé', () => {
+    const touches = new Set<Touch>();
+    for (let seed = 0; seed < 200; seed++) {
+      const state = createGame(seed);
+      serve(state, 1 + (seed % 4));
+      touches.add(state.flight!.reception!.touch);
+      playAt(state, { kind: 'shot' });
+      expect(types(advance(state, () => state.phase === 'pause'))).toContain('basket');
+    }
+    expect(touches.size).toBe(3);
   });
 
   it('ne compte que la descente, dans l’ouverture', () => {
@@ -160,7 +175,7 @@ describe('règles', () => {
     advance(state, () => state.tick === contact - SWING);
     run(state, [order(state, { kind: 'pass', target: 1 })]);
     const events = advance(state, () => state.tick > contact);
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, quality: 'poor' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, quality: 'poor', touch: 'foot' });
   });
 
   it('ignore un double appui juste après la frappe, sans consommer l’essai', () => {
@@ -175,7 +190,7 @@ describe('règles', () => {
     serve(state, 2);
     const contact = state.flight!.contactTick;
     const events = playAt(state, { kind: 'pass', target: 4 }, -10);
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, quality: 'good' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, quality: 'good', touch: 'foot' });
     expect(state.flight!.startTick).toBe(contact);
   });
 
@@ -232,6 +247,102 @@ describe('règles', () => {
       const events = playAt(state, { kind: 'pass', target: 1 });
       expect(types(events)).toContain('kick');
     }
+  });
+});
+
+describe('réception', () => {
+  /** Enchaîne des passes au hasard avec un timing constant, et relève chaque ballon au moment du contact. */
+  function rally(seed: number, passes: number, early: number, style?: PassStyle) {
+    const state = createGame(seed);
+    const dice = { rng: seed ^ 0x2f6e2b1 };
+    const receptions: { touch: Touch; strain: number; front: number; moved: number }[] = [];
+    const next = (): Command => {
+      const target = (state.active + 1 + Math.floor(nextRandom(dice) * 4)) % PLAYER_COUNT;
+      return order(state, { kind: 'pass', target, style: style ?? styles[Math.floor(nextRandom(dice) * styles.length)]! });
+    };
+    while (receptions.length < passes) {
+      if (state.phase === 'service') run(state, [next()]);
+      // Manqué, le ballon est encore en jeu jusqu'à ce qu'il touche le sol.
+      if (state.phase !== 'rally' || state.tick > state.flight!.contactTick) {
+        run(state);
+        continue;
+      }
+      const { contactTick, reception } = state.flight!;
+      advance(state, () => state.tick === contactTick - SWING - early);
+      run(state, [next()]);
+      advance(state, () => state.tick === contactTick);
+      const { p, home } = state.players[state.active]!;
+      const { touch } = reception!;
+      receptions.push({
+        touch,
+        strain: strain(p, touch, state.ball.p),
+        front: toPlayerFrame(p, state.ball.p.x - p.x, state.ball.p.z - p.z).front,
+        moved: Math.hypot(p.x - home.x, p.z - home.z),
+      });
+      run(state);
+    }
+    return receptions;
+  }
+  const seeds = Array.from({ length: 40 }, (_, seed) => seed);
+  const share = (all: { touch: Touch }[], touch: Touch) => all.filter((r) => r.touch === touch).length / all.length;
+  const lost = (all: { strain: number }[]) => all.filter((r) => r.strain > 1).length / all.length;
+  const EARLY: Record<Quality, number> = { perfect: 0, good: 10, poor: 25 };
+
+  it('oblige à s’adapter même quand la passe est parfaite', () => {
+    const all = seeds.flatMap((seed) => rally(seed, 40, EARLY.perfect, 'normal'));
+    expect(share(all, 'foot')).toBeGreaterThan(0.45);
+    expect(share(all, 'stretch')).toBeGreaterThan(0.15);
+    expect(share(all, 'thigh')).toBeGreaterThan(0.08);
+    expect(all.reduce((sum, r) => sum + r.moved, 0) / all.length).toBeGreaterThan(0.15);
+  });
+
+  it('une suite de passes parfaites, de tous types, reste jouable', () => {
+    const all = seeds.flatMap((seed) => rally(seed, 60, EARLY.perfect));
+    expect(lost(all)).toBe(0);
+  });
+
+  it('joue de la cuisse les ballons dans le corps', () => {
+    const thighs = seeds.flatMap((seed) => rally(seed, 40, EARLY.good, 'normal')).filter((r) => r.touch === 'thigh');
+    expect(Math.max(...thighs.map((r) => r.front))).toBeLessThan(0.05);
+  });
+
+  it('plus une passe limite rapporte, plus elle risque d’être perdue', () => {
+    const risk = (style: PassStyle) => lost(seeds.flatMap((seed) => rally(seed, 50, EARLY.poor, style)));
+    expect(risk('lob')).toBeLessThan(0.01);
+    expect(risk('normal')).toBeGreaterThan(0.08);
+    expect(risk('direct')).toBeGreaterThan(risk('normal'));
+  });
+
+  it('court avec de l’élan, moins vite en reculant, et s’arrête pile', () => {
+    const start = (): Player => ({ home: { x: 0, y: 0, z: 3 }, p: { x: 0, y: 0, z: 3 }, v: { x: 0, y: 0, z: 0 } });
+    const ticksTo = (z: number) => {
+      const player = start();
+      let ticks = 0;
+      while (Math.abs(player.p.z - z) > 0.01) {
+        movePlayer(player, { x: 0, y: 0, z });
+        if (++ticks > 10 * TICK_RATE) throw new Error('N’arrive jamais');
+      }
+      for (let i = 0; i < TICK_RATE; i++) movePlayer(player, { x: 0, y: 0, z });
+      expect(player.p.z).toBeCloseTo(z, 6);
+      expect(Math.hypot(player.v.x, player.v.z)).toBeLessThan(1e-3);
+      return ticks;
+    };
+    expect(ticksTo(3.9)).toBeGreaterThan(ticksTo(2.1));
+
+    const player = start();
+    movePlayer(player, { x: 0, y: 0, z: 2 });
+    expect(Math.hypot(player.v.x, player.v.z)).toBeLessThan(PLAY.runSpeed / 10);
+  });
+
+  it('le ballon manqué bute sur le corps au lieu de le traverser', () => {
+    const player: Player = { home: { x: 0, y: 0, z: 3 }, p: { x: 0, y: 0, z: 3 }, v: { x: 0, y: 0, z: 0 } };
+    const front = 3 + BODY.offset - BODY.radius - BALL.radius;
+    const incoming = { p: { x: 0, y: 0.8, z: front + 0.01 }, v: { x: 0, y: -2, z: 6 } };
+    collideBody(incoming, player);
+    expect(incoming.v.z).toBeCloseTo(-6 * BODY.bounce);
+    const leaving = { p: { x: 0, y: 0.8, z: front + 0.01 }, v: { x: 0, y: 2, z: -6 } };
+    collideBody(leaving, player);
+    expect(leaving.v.z).toBe(-6);
   });
 });
 

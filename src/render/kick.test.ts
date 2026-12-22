@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_RATE, TIMING } from '../sim/config';
 import { createGame, step } from '../sim/step';
-import { KICK_CONTACT, KICK_WINDUP, kickProgress } from './kick';
+import { KICK_CONTACT, KICK_WINDUP, kickProgress, reachProgress } from './kick';
 
 const NEVER = Infinity;
 
@@ -39,6 +39,14 @@ describe('animation de frappe', () => {
       last = progress;
     }
     expect(last).toBeCloseTo(KICK_CONTACT);
+  });
+
+  it('engage le receveur vers le ballon sans attendre son appui', () => {
+    const state = receiving(20);
+    expect(reachProgress(state, 2)).toBe(0);
+    while (state.tick < state.flight!.contactTick) step(state, []);
+    expect(reachProgress(state, 2)).toBe(1);
+    expect(reachProgress(state, 0)).toBe(0);
   });
 
   it('reprend au contact après la frappe, puis se termine', () => {

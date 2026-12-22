@@ -13,8 +13,26 @@ export interface Poser {
   set(clip: Clip, progress: number): void;
   /** Fond l'animation dans la pose courante, à hauteur de `weight` (0 à 1). */
   blend(clip: Clip, progress: number, weight: number): void;
-  /** À appeler après le dernier fondu, pour remettre les pieds au bout des jambes. */
+  /** Position actuelle d'une jambe, dans le repère du monde. */
+  leg(side: Side): Leg;
+  /**
+   * Plie une jambe pour amener la cheville en `ankle`, ou au plus près si c'est trop loin.
+   * `knee` est la direction vers laquelle pointe le genou. Les deux sont dans le repère du monde.
+   */
+  bendLeg(side: Side, ankle: Vector3, knee: Vector3): void;
+  /** À appeler en dernier, pour remettre les pieds au bout des jambes. */
   settle(): void;
+}
+
+export type Side = 'L' | 'R';
+
+export interface Leg {
+  hip: Vector3;
+  knee: Vector3;
+  ankle: Vector3;
+  /** Longueurs de la cuisse et du tibia. */
+  thigh: number;
+  shin: number;
 }
 
 interface Track {
@@ -70,22 +88,81 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
 
   // Dans ce squelette, les pieds ne sont pas des enfants des jambes mais des voisins de `Body`.
   // Chaque animation les place au bon endroit, mais un mélange de deux animations les en écarte.
-  const legs = ['L', 'R'].map((side) => ({
+  const pelvis = findNode(root, 'Body');
+  const bones = (side: Side) => ({
     foot: findNode(root, `Foot.${side}`),
-    ankle: findNode(root, `LowerLeg.${side}_end`),
-    chain: [`LowerLeg.${side}`, `UpperLeg.${side}`, 'Body'].map((name) => findNode(root, name)),
-  }));
-  const local = new Matrix();
-  const settle = () => {
-    for (const { foot, ankle, chain } of legs) {
-      foot.position.copyFrom(ankle.position);
-      for (const { scaling, rotationQuaternion, position } of chain) {
-        Matrix.ComposeToRef(scaling, rotationQuaternion!, position, local);
-        Vector3.TransformCoordinatesToRef(foot.position, local, foot.position);
-      }
-    }
+    end: findNode(root, `LowerLeg.${side}_end`),
+    shin: findNode(root, `LowerLeg.${side}`),
+    thigh: findNode(root, `UpperLeg.${side}`),
+  });
+  const legs = { L: bones('L'), R: bones('R') };
+  const matrixOf = ({ scaling, rotationQuaternion, position }: TransformNode) =>
+    Matrix.Compose(scaling, rotationQuaternion!, position);
+  /** Articulations d'une jambe dans le repère du squelette, celui des pieds et du bassin. */
+  const jointsOf = ({ thigh, shin, end }: (typeof legs)[Side]) => {
+    const body = matrixOf(pelvis);
+    const upper = matrixOf(thigh).multiply(body);
+    const lower = matrixOf(shin).multiply(upper);
+    return {
+      hip: Vector3.TransformCoordinates(thigh.position, body),
+      knee: Vector3.TransformCoordinates(shin.position, upper),
+      ankle: Vector3.TransformCoordinates(end.position, lower),
+    };
   };
-  return { blend, settle, set: (clip, progress) => blend(clip, progress, 1) };
+
+  /** Passage du squelette au monde, recalculé car le joueur vient peut-être d'être déplacé. */
+  const skeletonToWorld = () => {
+    const lineage: TransformNode[] = [];
+    for (let node = pelvis.parent; node; node = node.parent) lineage.unshift(node as TransformNode);
+    for (const node of lineage) node.computeWorldMatrix(true);
+    return lineage.at(-1)!.getWorldMatrix();
+  };
+
+  /** Tourne une articulation pour que l'os orienté selon `from` le soit selon `to`. */
+  const turn = (node: TransformNode, parent: Quaternion, from: Vector3, to: Vector3) => {
+    const delta = Quaternion.FromUnitVectorsToRef(from.normalize(), to.normalize(), new Quaternion());
+    const rotation = node.rotationQuaternion!;
+    rotation.copyFrom(Quaternion.Inverse(parent).multiply(delta).multiply(parent).multiply(rotation)).normalize();
+  };
+
+  return {
+    blend,
+    set: (clip, progress) => blend(clip, progress, 1),
+    leg(side) {
+      const world = skeletonToWorld();
+      const joints = jointsOf(legs[side]);
+      const [hip, knee, ankle] = [joints.hip, joints.knee, joints.ankle].map((point) =>
+        Vector3.TransformCoordinates(point, world),
+      ) as [Vector3, Vector3, Vector3];
+      return { hip, knee, ankle, thigh: Vector3.Distance(hip, knee), shin: Vector3.Distance(knee, ankle) };
+    },
+    bendLeg(side, ankle, knee) {
+      const leg = legs[side];
+      const toSkeleton = Matrix.Invert(skeletonToWorld());
+      const now = jointsOf(leg);
+      const upper = Vector3.Distance(now.hip, now.knee);
+      const lower = Vector3.Distance(now.knee, now.ankle);
+
+      // Triangle hanche, genou, cheville : ses trois côtés sont connus, `knee` choisit son plan.
+      const axis = Vector3.TransformCoordinates(ankle, toSkeleton).subtract(now.hip);
+      const reach = Math.min((upper + lower) * 0.999, Math.max(Math.abs(upper - lower) * 1.001, axis.length()));
+      axis.normalize();
+      const pole = Vector3.TransformNormal(knee, toSkeleton);
+      const bend = pole.subtract(axis.scale(Vector3.Dot(pole, axis))).normalize();
+      const along = (upper * upper + reach * reach - lower * lower) / (2 * reach);
+      const aside = Math.sqrt(Math.max(0, upper * upper - along * along));
+      const newKnee = axis.scale(along).addInPlace(bend.scale(aside));
+      const newShin = axis.scale(reach).subtractInPlace(newKnee);
+
+      const body = pelvis.rotationQuaternion!;
+      turn(leg.thigh, body, now.knee.subtract(now.hip), newKnee);
+      const turned = jointsOf(leg);
+      turn(leg.shin, body.multiply(leg.thigh.rotationQuaternion!), turned.ankle.subtract(turned.knee), newShin);
+    },
+    settle() {
+      for (const leg of [legs.L, legs.R]) leg.foot.position.copyFrom(jointsOf(leg).ankle);
+    },
+  };
 }
 
 function findNode(root: TransformNode, name: string): TransformNode {

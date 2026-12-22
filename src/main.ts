@@ -2,13 +2,13 @@ import { createLocalController } from './input/localController';
 import { buildBall } from './render/ball';
 import { buildBin } from './render/bin';
 import { createCameraRig } from './render/camera';
-import { BODY_OFFSET, buildCharacters } from './render/characters';
+import { buildCharacters } from './render/characters';
 import { createEffects } from './render/effects';
 import { buildMarkers } from './render/markers';
 import { buildRoom } from './render/room';
 import { createStage } from './render/scene';
 import { shotTimeScale } from './render/slowMotion';
-import { DT, PLAY, PLAYER_COUNT } from './sim/config';
+import { BODY, DT, PLAY, PLAYER_COUNT } from './sim/config';
 import { createGame, step } from './sim/step';
 import type { GameEvent, Vec3 } from './sim/types';
 import './style.css';
@@ -41,7 +41,7 @@ let best = Number(localStorage.getItem(BEST_KEY)) || 0;
 const controller = createLocalController(canvas, (id) => {
   // Au niveau du torse, là où l'on pointe naturellement.
   const { home } = state.players[id]!;
-  const scale = 1 + BODY_OFFSET / PLAY.circleRadius;
+  const scale = 1 + BODY.offset / PLAY.circleRadius;
   return rig.toScreen(home.x * scale, 1, home.z * scale);
 });
 
@@ -58,7 +58,8 @@ const mix = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 function react(event: GameEvent): void {
   hud.announce(event);
   rig.react(event);
-  if (event.type === 'kick') characters.swing(event.playerId);
+  // `previous` date du début du tick : le ballon y est encore au point d'impact.
+  if (event.type === 'kick') characters.swing(event.playerId, event.touch, previous.ball);
   if (event.type === 'rim') bin.shake(Math.min(0.6, event.speed / 6));
   if (event.type === 'floor') characters.react('dismay');
   if (event.type === 'basket') {

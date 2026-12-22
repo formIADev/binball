@@ -5,10 +5,9 @@ import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilde
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { solveLaunch } from '../sim/ballistics';
-import { BALL, DT, GAME_SPEED, GRAVITY, PASSES, PLAY } from '../sim/config';
+import { BALL, BODY, DT, GAME_SPEED, GRAVITY, PASSES, PLAY } from '../sim/config';
 import { judgeTiming, timingOffset } from '../sim/step';
 import type { GameState, PassStyle, Quality, Vec3 } from '../sim/types';
-import { BODY_OFFSET } from './characters';
 import { signal } from './palette';
 import type { Stage } from './scene';
 
@@ -79,7 +78,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
       const place = (mesh: Mesh, id: number, y: number) => {
         const spot = positions[id]!;
         // Autour du corps, qui se tient en retrait du point de frappe.
-        const scale = 1 + BODY_OFFSET / (Math.hypot(spot.x, spot.z) || 1);
+        const scale = 1 + BODY.offset / (Math.hypot(spot.x, spot.z) || 1);
         mesh.position.set(spot.x * scale, y, spot.z * scale);
       };
 
@@ -104,8 +103,8 @@ export function buildMarkers({ scene }: Stage): MarkersView {
       fixed.setEnabled(visible);
       if (!flight || !visible) return;
 
-      const { x, z } = flight.contactPoint;
-      for (const mesh of [closing, fixed]) mesh.position.set(x, PLAY.kickHeight, z);
+      const { x, y, z } = flight.contactPoint;
+      for (const mesh of [closing, fixed]) mesh.position.set(x, y, z);
       const remaining = Math.max(0, -offset / LEAD_SECONDS);
       closing.scaling.setAll(1 + 3.6 * remaining);
       const spent = state.attemptUsed && !state.buffered;

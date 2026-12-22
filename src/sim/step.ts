@@ -1,6 +1,7 @@
 import { solveLaunch, integrate } from './ballistics';
-import { enteredBin, resolveCollisions } from './collisions';
-import { BIN, DT, PASSES, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SPREAD, TICK_RATE, TIMING } from './config';
+import { collideBody, enteredBin, resolveCollisions } from './collisions';
+import { BIN, DT, PASSES, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SHOT_SPREAD, TICK_RATE, TIMING, TOUCHES } from './config';
+import { movePlayer, planReception, strain } from './receive';
 import { randomInDisc } from './rng';
 import type { Command, Flight, GameEvent, GameState, Player, Quality, Vec3 } from './types';
 
@@ -12,7 +13,7 @@ export function createGame(seed: number): GameState {
     // Pas de joueur dans l'axe de la caméra (z négatif) : de dos, il cacherait le ballon.
     const angle = -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / PLAYER_COUNT;
     const home = { x: PLAY.circleRadius * Math.cos(angle), y: 0, z: PLAY.circleRadius * Math.sin(angle) };
-    return { home, p: { ...home } };
+    return { home, p: { ...home }, v: { x: 0, y: 0, z: 0 } };
   });
   const state: GameState = {
     tick: 0,
@@ -40,7 +41,8 @@ export function step(state: GameState, commands: readonly Command[]): GameEvent[
   for (const command of commands) applyCommand(state, command, events);
   if (state.phase === 'rally' && state.tick === state.flight?.contactTick) resolveContact(state, events);
   if (state.phase !== 'service') moveBall(state, events);
-  movePlayers(state);
+  state.players.forEach((player, id) => movePlayer(player, goalOf(state, player, id)));
+  if (state.phase === 'service') holdBall(state);
   state.tick++;
 
   if (state.phase === 'pause' && state.tick >= state.resumeTick) {
@@ -94,9 +96,8 @@ function applyCommand(state: GameState, command: Command, events: GameEvent[]): 
 /** Au contact idéal : le ballon est-il à portée, et une frappe attend-elle ? */
 function resolveContact(state: GameState, events: GameEvent[]): void {
   const { ball, buffered } = state;
-  const player = playerAt(state, state.active);
-  const distance = Math.hypot(ball.p.x - player.p.x, ball.p.y - PLAY.kickHeight, ball.p.z - player.p.z);
-  if (distance > PLAY.kickReach) {
+  const touch = state.flight?.reception?.touch ?? 'foot';
+  if (strain(playerAt(state, state.active).p, touch, ball.p) > 1) {
     state.attemptUsed = true;
     state.buffered = null;
     events.push({ type: 'miss', playerId: state.active });
@@ -113,7 +114,10 @@ function kick(state: GameState, command: Command, quality: Quality | null, event
   }
 
   const pass = command.kind === 'pass' ? PASSES[command.style] : null;
-  const spread = randomInDisc(state, quality ? SPREAD[command.kind][quality] * (pass?.spread ?? 1) : 0);
+  const touch = state.flight?.reception?.touch ?? null;
+  // Le service n'a pas de timing : il vaut une passe parfaite.
+  const radius = (pass?.spread ?? SHOT_SPREAD)[quality ?? 'perfect'];
+  const spread = randomInDisc(state, radius * TOUCHES[touch ?? 'foot'].spread);
   const target = command.kind === 'pass' ? command.target : null;
   const aim: Vec3 = target === null
     ? { x: 0, y: BIN.height, z: 0 }
@@ -123,12 +127,14 @@ function kick(state: GameState, command: Command, quality: Quality | null, event
 
   const { velocity, ticks } = solveLaunch(state.ball.p, aim, pass?.apex ?? PLAY.shotApex);
   state.ball.v = velocity;
+  const plan = target === null ? null : planReception(playerAt(state, target), state.ball);
   state.flight = {
     kind: command.kind,
     from: command.playerId,
     startTick: state.tick,
-    contactTick: state.tick + ticks,
-    contactPoint: aim,
+    contactTick: state.tick + (plan?.contactTicks ?? ticks),
+    contactPoint: plan?.contactPoint ?? aim,
+    reception: plan && { touch: plan.touch, stance: plan.stance, readTick: state.tick + plan.readTicks },
     points: (pass?.points ?? 0) * (quality === 'perfect' ? PERFECT_FACTOR : 1),
   };
   state.buffered = null;
@@ -136,13 +142,17 @@ function kick(state: GameState, command: Command, quality: Quality | null, event
   state.phase = target === null ? 'shot' : 'rally';
   if (target !== null) state.active = target;
   const style = command.kind === 'pass' ? command.style : null;
-  events.push({ type: 'kick', playerId: command.playerId, kind: command.kind, style, target, quality });
+  events.push({ type: 'kick', playerId: command.playerId, kind: command.kind, style, target, quality, touch });
 }
 
 function moveBall(state: GameState, events: GameEvent[]): void {
   const before = { ...state.ball.p };
   integrate(state.ball);
   const live = state.phase !== 'pause';
+  // Un ballon manqué ou perdu bute sur les joueurs. Avant le contact, c'est au receveur de le jouer.
+  const late = state.phase === 'rally' && state.flight !== null && state.tick >= state.flight.contactTick;
+  if (late) collideBody(state.ball, playerAt(state, state.active));
+  if (!live) for (const player of state.players) collideBody(state.ball, player);
 
   if (live && enteredBin(before, state.ball.p)) {
     const points = state.pot * state.multiplier;
@@ -170,26 +180,20 @@ function endRally(state: GameState): void {
 }
 
 function startService(state: GameState): void {
-  const { home } = playerAt(state, state.active);
   state.phase = 'service';
-  state.ball = { p: { x: home.x, y: PLAY.kickHeight, z: home.z }, v: { x: 0, y: 0, z: 0 } };
+  holdBall(state);
 }
 
-/** Le receveur va vers le point de chute, sans s'éloigner de sa place ; les autres y reviennent. */
-function movePlayers(state: GameState): void {
-  state.players.forEach((player, id) => {
-    const goal = { x: player.home.x, z: player.home.z };
-    if (state.phase === 'rally' && state.flight && id === state.active) {
-      const dx = state.flight.contactPoint.x - goal.x;
-      const dz = state.flight.contactPoint.z - goal.z;
-      const scale = Math.min(1, PLAY.stepRadius / (Math.hypot(dx, dz) || 1));
-      goal.x += dx * scale;
-      goal.z += dz * scale;
-    }
-    const dx = goal.x - player.p.x;
-    const dz = goal.z - player.p.z;
-    const ratio = Math.min(1, (PLAY.stepSpeed * DT) / (Math.hypot(dx, dz) || 1));
-    player.p.x += dx * ratio;
-    player.p.z += dz * ratio;
-  });
+/** Le ballon reste sur le pied du serveur, qui finit peut-être de revenir à sa place. */
+function holdBall(state: GameState): void {
+  const { p } = playerAt(state, state.active);
+  state.ball = { p: { x: p.x, y: PLAY.kickHeight, z: p.z }, v: { x: 0, y: 0, z: 0 } };
+}
+
+/** Où va un joueur : le receveur se place, le frappeur finit son geste, les autres rentrent à leur place. */
+function goalOf({ tick, phase, flight, active }: GameState, { home, p }: Player, id: number): Vec3 {
+  const reception = phase === 'rally' && id === active ? flight?.reception : null;
+  if (reception) return tick < reception.readTick ? home : reception.stance;
+  const kicking = flight !== null && flight.from === id && (tick - flight.startTick) * DT < PLAY.followThrough;
+  return kicking ? p : home;
 }
