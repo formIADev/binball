@@ -1,3 +1,4 @@
+import '@fontsource/lilita-one/latin-400.css';
 import { DEFAULT_SETTINGS, MAX_PLAYERS } from './game/settings';
 import { createLocalController } from './input/localController';
 import { buildBall } from './render/ball';

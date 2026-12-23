@@ -1,4 +1,6 @@
-import { DEFAULT_SETTINGS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings } from '../game/settings';
+import officePhoto from '../assets/menu/office.webp';
+import { DEFAULT_SETTINGS, MAX_PLAYERS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
+import { SHIRTS } from '../render/palette';
 
 export interface MenuActions {
   /** Lance une nouvelle partie. Celle en cours est abandonnée. */
@@ -9,39 +11,70 @@ export interface MenuActions {
 
 type Screen = 'home' | 'setup';
 
-/** Une rangée de choix exclusifs, qui se parcourt aussi aux flèches du clavier. */
-function choices(name: keyof GameSettings, legend: string, options: readonly Choice<string | number>[]): string {
-  const items = options.map(({ value, label }) => `
-    <label><input type="radio" name="${name}" value="${value}"${value === DEFAULT_SETTINGS[name] ? ' checked' : ''}><span>${label}</span></label>`);
-  return `<fieldset><legend>${legend}</legend><div class="choices">${items.join('')}</div></fieldset>`;
+/** Boutons radio, qui se parcourent aux flèches du clavier. `face` dessine l'intérieur d'une tuile. */
+function choices<Value extends string | number>(
+  name: keyof GameSettings,
+  legend: string,
+  options: readonly Choice<Value>[],
+  face: (option: Choice<Value>) => string = ({ label }) => label,
+  more = '',
+): string {
+  const tiles = options.map((option) => `
+    <label class="tile"><input type="radio" name="${name}" value="${option.value}"${option.value === DEFAULT_SETTINGS[name] ? ' checked' : ''}><span>${face(option)}</span></label>`);
+  return `<fieldset class="${name}"><legend>${legend}</legend><div class="tiles">${tiles.join('')}${more}</div></fieldset>`;
 }
+
+const VENUE_PHOTOS: Record<Venue, string> = { office: officePhoto };
+
+/** Un collègue vu de face, à la couleur de sa chemise. */
+const mate = (shirt: string) => `
+  <svg viewBox="0 0 40 56" style="color: ${shirt}"><circle cx="20" cy="13" r="10"/><path d="M4 56V41a14 14 0 0 1 14-14h4a14 14 0 0 1 14 14v15z"/></svg>`;
+
+/** Le ballon du jeu, à facettes. Il sert de point sur le i. */
+const BALL = `<svg class="ball" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#ff8a3d"/><path fill="#fff3dc" d="m20 12 7.6 5.5-2.9 9h-9.4l-2.9-9zM12 1.700 20 6l8-4.300a20 20 0 0 0-16 0zM39.900 18l-6.500-6.500 1.300-5A20 20 0 0 1 39.900 18zM.1 18l6.500-6.500-1.300-5A20 20 0 0 0 .1 18zM34 34.300l-8.500-1 -2.500 6.500A20 20 0 0 0 34 34.300zM6 34.300l8.500-1 2.500 6.500A20 20 0 0 1 6 34.300z"/></svg>`;
+
+const chevrons = (count: number) => `<svg viewBox="0 0 ${12 * count + 8} 24">${Array.from({ length: count }, (_, i) =>
+  `<path d="m${12 * i + 4} 4 8 8-8 8"/>`).join('')}</svg>`;
 
 /** Menu d'intro, affiché dès sa création. En cours de partie, Échap le rouvre et met le jeu en pause. */
 export function createMenu(root: HTMLElement, actions: MenuActions): void {
   root.innerHTML = `
-    <section data-screen="home">
-      <h1>Binball</h1>
-      <p class="tagline">Du bureau à la poubelle, sans toucher le sol.</p>
-      <div class="actions">
-        <button type="button" class="primary" data-resume hidden>Reprendre</button>
-        <button type="button" class="primary" data-new>Nouvelle partie</button>
-      </div>
+    <section class="popup home" data-screen="home">
+      <h1 aria-label="Binball"><span aria-hidden="true">B<i>ı${BALL}</i>nball</span></h1>
+      <p data-tagline></p>
+      <button type="button" class="big" data-resume hidden>Reprendre</button>
+      <button type="button" class="big" data-new>Nouvelle partie</button>
     </section>
-    <form data-screen="setup" hidden>
-      <h2>Nouvelle partie</h2>
-      ${choices('players', 'Nombre de joueurs', PLAYER_COUNTS.map((count) => ({ value: count, label: String(count) })))}
-      ${choices('venue', 'Lieu', VENUES)}
-      ${choices('speed', 'Vitesse du jeu', SPEEDS)}
-      <div class="actions">
-        <button type="submit" class="primary">Jouer</button>
-        <button type="button" data-back>Retour</button>
+    <form class="popup setup" data-screen="setup" hidden>
+      <header><button type="button" class="back" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button><h2>Nouvelle partie</h2></header>
+      <div class="settings">
+        ${choices('players', 'Combien de joueurs ?', PLAYER_COUNTS.map((count) => ({ value: count, label: String(count) })))}
+        ${choices('venue', 'Où ça ?', VENUES, ({ value, label }) => `<img src="${VENUE_PHOTOS[value]}" alt="">${label}`,
+          '<p class="soon">D’autres lieux<br>bientôt</p>')}
+        ${choices('speed', 'À quelle vitesse ?', SPEEDS, ({ value, label }) => chevrons(1 + SPEEDS.findIndex((speed) => speed.value === value)) + label)}
       </div>
+      <button type="submit" class="big">Jouer</button>
     </form>`;
 
   const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const form = find<HTMLFormElement>('form');
   const resumeButton = find('[data-resume]');
   const newButton = find('[data-new]');
+  const tagline = find('[data-tagline]');
+
+  // L'équipe choisie, en rang au-dessus des nombres.
+  const team = document.createElement('div');
+  team.className = 'team';
+  team.setAttribute('aria-hidden', 'true');
+  team.innerHTML = SHIRTS.slice(0, MAX_PLAYERS).map(mate).join('');
+  find('.players .tiles').before(team);
+  const showTeam = () => {
+    const count = Number(new FormData(form).get('players'));
+    [...team.children].forEach((element, i) => element.classList.toggle('in', i < count));
+  };
+  form.addEventListener('change', showTeam);
+  showTeam();
+
   /** Une partie est en cours, éventuellement en pause. */
   let started = false;
 
@@ -49,7 +82,8 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
     root.hidden = false;
     for (const element of root.querySelectorAll<HTMLElement>('[data-screen]')) element.hidden = element.dataset.screen !== screen;
     resumeButton.hidden = !started;
-    newButton.classList.toggle('primary', !started);
+    newButton.classList.toggle('quiet', started);
+    tagline.textContent = started ? 'Partie en pause' : 'Le foot de bureau';
     // Tout se joue au clavier : la touche Entrée doit suffire.
     if (screen === 'setup') find('[type=submit]').focus();
     else (started ? resumeButton : newButton).focus();

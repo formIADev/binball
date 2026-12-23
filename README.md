@@ -98,4 +98,4 @@ Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu pre
   - La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
 - `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`. Essai réaliste : personnage de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; textures de [Poly Haven](https://polyhaven.com), CC0, détaillées dans `src/assets/textures/CREDITS.md`.
 - `src/input/` : clavier et souris, traduits en commandes.
-- `src/ui/` : affichage du score (`hud.ts`) et menu (`menu.ts`).
+- `src/ui/` : affichage du score (`hud.ts`) et menu (`menu.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.
