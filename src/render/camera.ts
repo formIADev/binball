@@ -24,20 +24,24 @@ interface Framing {
 
 /** Point de vue du plan de jeu, propre à chaque lieu. */
 export interface View {
+  /** Décalage sur le côté. */
+  side: number;
   height: number;
   /** Recul par rapport à la poubelle. */
   distance: number;
   /** Point regardé quand le jeu est au centre. */
-  aim: { y: number; z: number };
+  aim: Vec3;
+  /** Si un joueur est plus près de la caméra que `from` (en z), elle recule de `rate` mètre par mètre d'écart. */
+  stepBack: { from: number; rate: number };
   /** Champ vertical, en radians. */
   fov: number;
 }
 
 const LANDSCAPE_FOV = 0.78;
 /** De haut, au-dessus des joueurs. */
-export const HIGH_VIEW: View = { height: 4.4, distance: 7.6, aim: { y: 0.75, z: -0.4 }, fov: LANDSCAPE_FOV };
+export const HIGH_VIEW: View = { side: 0, height: 4.4, distance: 7.6, aim: { x: 0, y: 0.75, z: -0.4 }, stepBack: { from: -0.81 * PLAY.circleRadius, rate: 1.3 }, fov: LANDSCAPE_FOV };
 /** Sous un plafond, dans l'axe du couloir, avec le grand angle d'un téléphone. */
-export const HALLWAY_VIEW: View = { height: 2.25, distance: 5.45, aim: { y: 1.1, z: 0 }, fov: 1.12 };
+export const HALLWAY_VIEW: View = { side: 0, height: 2.6, distance: 5, aim: { x: 0.15, y: 1, z: 0 }, stepBack: { from: 0, rate: 0.35 }, fov: 1.08 };
 
 /** En dessous de ce format, on fixe le champ horizontal pour garder tous les joueurs à l'écran. */
 const MIN_ASPECT = 1.65;
@@ -67,9 +71,8 @@ const STRONG_PUNCH = 0.14;
 
 const CENTER: Vec3 = { x: 0, y: PLAY.kickHeight, z: 0 };
 
-/** À plus de 5, les joueurs du premier plan sont plus près : la caméra recule d'autant, pour garder leurs pieds dans l'image. */
-const FRONT_ROW = -0.81 * PLAY.circleRadius;
-const stepBack = ({ players }: GameState) => 1.3 * Math.max(0, FRONT_ROW - Math.min(...players.map(({ home }) => home.z)));
+/** Quand des joueurs sont au premier plan, la caméra recule pour les garder dans l'image. */
+const stepBack = (view: View, { players }: GameState) => view.stepBack.rate * Math.max(0, view.stepBack.from - Math.min(...players.map(({ home }) => home.z)));
 
 /**
  * Plan de jeu : glisse vers l'action sans jamais sortir un joueur du cadre. La caméra
@@ -83,8 +86,8 @@ function followFraming(view: View, ball: Vec3, player: Vec3, back = 0): Framing 
   x *= scale;
   z *= scale;
   return {
-    position: { x: 0.3 * x, y: view.height, z: -view.distance - back + 0.18 * z },
-    target: { x: 0.24 * x, y: view.aim.y + 0.1 * (ball.y - PLAY.kickHeight), z: view.aim.z + 0.12 * z },
+    position: { x: view.side + 0.3 * x, y: view.height, z: -view.distance - back + 0.18 * z },
+    target: { x: view.aim.x + 0.24 * x, y: view.aim.y + 0.1 * (ball.y - PLAY.kickHeight), z: view.aim.z + 0.12 * z },
   };
 }
 
@@ -178,8 +181,8 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
       const leaving = state.phase === 'pause' && (state.resumeTick - state.tick) * DT < SUPER_LEAVE_SECONDS;
       const blast = leaving ? null : superFraming(state);
       const framing = calm.matches
-        ? followFraming(view, CENTER, CENTER, stepBack(state))
-        : blast ?? (onBin ? shotFraming(ball) : followFraming(view, ball, state.players[state.active]!.p, stepBack(state)));
+        ? followFraming(view, CENTER, CENTER, stepBack(view, state))
+        : blast ?? (onBin ? shotFraming(ball) : followFraming(view, ball, state.players[state.active]!.p, stepBack(view, state)));
       // Le retour après un tir garde le rythme rapide jusqu'au service suivant.
       const rate = onBin || blast || state.phase === 'pause' ? SHOT_RATE : FOLLOW_RATE;
       position.follow(framing.position, rate, seconds);

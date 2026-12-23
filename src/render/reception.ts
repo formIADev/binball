@@ -14,12 +14,16 @@ import { carpet, painted, relief, speckle, tile } from './textures';
 /** La pièce se prolonge derrière la caméra. */
 const NEAR = -10;
 /** Bord des trois plafonds : blanc à gauche, à lames au-dessus du couloir, noir à droite. */
-const CEILING = { left: -1.3, right: 0.95, soffit: 3.36, slats: 3.44, tiles: 3.42 } as const;
+const CEILING = { left: -1.7, right: 1.5, soffit: 3.36, slats: 3.44, tiles: 3.42 } as const;
 /** Au-dessus de tout ce qui se voit. */
 const TOP = 3.9;
 /** Fond du couloir, derrière le mur du fond de la pièce. */
-const HALL = { left: -1.25, right: 0.95, top: 2.62, end: 7 } as const;
+const HALL = { left: -1.45, right: 1.3, top: 2.62, end: 7 } as const;
 const CARPET_METERS = 2;
+
+/** Murs de gauche et de droite. */
+const LEFT = HALLWAY.leftWall.max.x;
+const RIGHT = HALLWAY.rightWall.min.x;
 
 const WHITE = '#e6e5e2';
 const GREY = '#b9b7b2';
@@ -36,7 +40,7 @@ interface Paints {
 }
 
 /**
- * L'accueil, d'après photos : on regarde le long d'un couloir de 1,85 m, entre un comptoir à lattes
+ * L'accueil, d'après photos : on regarde le long d'un couloir large, entre un comptoir à lattes
  * et une table de verre, sous un plafond à lames. L'encombrement des meubles qui bordent le passage
  * vient de `HALLWAY`, que la simulation utilise aussi. Seul le plafond est plus haut qu'en vrai,
  * pour que les passes en cloche tiennent dessous.
@@ -61,12 +65,12 @@ export function buildReception({ scene, shadows }: Stage, m: Materials): void {
   block(kit, m);
 
   cabinet(kit, m);
-  shellChair(kit.at([1.85, 0, 2.75], [0, 0.5, 0]), m);
-  pedalBin(kit.at([1.62, 0, 1.5]), m);
-  coatStand(kit.at([2.15, 0, 4.45]), m);
+  shellChair(kit.at([2.75, 0, 4.4], [0, 0.35, 0]), m);
+  pedalBin(kit.at([2.24, 0, 4]), m);
+  coatStand(kit.at([2.25, 0, 4.65]), m);
   lounge(kit, m);
   table(kit, m);
-  chair(kit.at([1.98, 0, 0.12], [0, 2.4, 0]), m, '#c9cdd1');
+  chair(kit.at([2.9, 0, -2.75], [0, 0.35, 0]), m, '#c9cdd1');
 
   const flat = Object.values(paints);
   for (const mesh of finish()) {
@@ -93,25 +97,25 @@ function slantedWall(kit: Kit, { wall }: Paints, hex: string, [x0, z0]: Span, [x
 }
 
 function buildWalls(kit: Kit, m: Materials, paints: Paints): void {
-  const { halfX, halfZ } = ROOM;
+  const { halfZ } = ROOM;
   const { wall } = paints;
   // Grand mur blanc du fond, à droite du couloir
-  slab(kit, wall, WHITE, [HALL.right, halfX + 0.3], [0, TOP], [halfZ, halfZ + 0.3]);
-  slab(kit, wall, WHITE, [halfX, halfX + 0.3], [0, TOP], [NEAR, halfZ]);
-  slab(kit, wall, WHITE, [-halfX - 0.3, -halfX], [0, TOP], [NEAR, halfZ]);
+  slab(kit, wall, WHITE, [HALL.right, RIGHT + 0.3], [0, TOP], [halfZ, halfZ + 0.3]);
+  slab(kit, wall, WHITE, [RIGHT, RIGHT + 0.3], [0, TOP], [NEAR, halfZ]);
+  slab(kit, wall, WHITE, [LEFT - 0.3, LEFT], [0, TOP], [NEAR, halfZ]);
   // Linteau au-dessus de l'entrée du couloir
   slab(kit, wall, WHITE, [HALL.left - 0.4, HALL.right], [HALL.top, TOP], [halfZ, halfZ + 0.3]);
-  slab(kit, m.satin, '#f1f1ef', [HALL.right, halfX], [0, 0.09], [halfZ - 0.02, halfZ], 0.006);
-  slab(kit, m.satin, '#f1f1ef', [halfX - 0.02, halfX], [0, 0.09], [NEAR, halfZ], 0.006);
+  slab(kit, m.satin, '#f1f1ef', [HALL.right, RIGHT], [0, 0.09], [halfZ - 0.02, halfZ], 0.006);
+  slab(kit, m.satin, '#f1f1ef', [RIGHT - 0.02, RIGHT], [0, 0.09], [NEAR, halfZ], 0.006);
 }
 
 function buildCeilings(kit: Kit, m: Materials, { wall, strip }: Paints): void {
-  const { halfX, halfZ } = ROOM;
+  const { halfZ } = ROOM;
   const { left, right, soffit, slats, tiles } = CEILING;
 
   // À gauche : faux plafond blanc et ses spots. Sa tranche descend le long des lames.
-  slab(kit, wall, '#efeeea', [-halfX, left], [soffit, TOP], [NEAR, halfZ]);
-  for (const [x, z] of [[-1.75, 0.6], [-1.75, 2.2], [-2.6, 1.5], [-3.6, 2.4], [-2.35, 3.2], [-3.6, 0.2]] as const) {
+  slab(kit, wall, '#efeeea', [LEFT, left], [soffit, TOP], [NEAR, halfZ]);
+  for (const [x, z] of [[-2.1, -0.6], [-2.1, 0.9], [-2.1, 2.4], [-2.75, 0.2], [-2.75, 1.7]] as const) {
     kit.turned(m.satin, '#ffffff', [[0.05, soffit - 0.006], [0.066, soffit - 0.006], [0.066, soffit]], [x, 0, z], 20);
     kit.turned(strip, '#ffffff', [[0, soffit - 0.004], [0.05, soffit - 0.004]], [x, 0, z], 20);
   }
@@ -120,23 +124,23 @@ function buildCeilings(kit: Kit, m: Materials, { wall, strip }: Paints): void {
 
   // Au milieu : lames grises dans la longueur, et quatre lignes de lumière
   slab(kit, wall, '#4a4a4d', [left, right], [slats + 0.16, TOP], [NEAR, halfZ]);
-  const count = 20;
+  const count = 28;
   const pitch = (right - left) / count;
   for (let i = 0; i < count; i++) {
     const x = left + pitch * (i + 0.5);
     slab(kit, wall, i % 2 ? '#8b8a89' : '#a5a4a2', [x - 0.028, x + 0.028], [slats, slats + 0.16], [NEAR, halfZ]);
   }
-  for (const i of [5, 8, 12, 15]) {
+  for (const i of [7, 12, 17, 22]) {
     const x = left + pitch * i;
     slab(kit, strip, '#ffffff', [x - 0.02, x + 0.02], [slats - 0.012, slats + 0.02], [NEAR, halfZ - 0.05]);
   }
   slab(kit, wall, '#77777a', [right - 0.02, right + 0.09], [tiles - 0.05, TOP], [NEAR, halfZ]);
 
   // À droite : dalles noires, profilés gris, et un pavé lumineux
-  slab(kit, wall, '#2a2b2f', [right + 0.09, halfX], [tiles, TOP], [NEAR, halfZ]);
+  slab(kit, wall, '#2a2b2f', [right + 0.09, RIGHT], [tiles, TOP], [NEAR, halfZ]);
   const size = 0.9;
-  for (let x = right + size; x < halfX; x += size) slab(kit, wall, '#77787c', [x - 0.012, x + 0.012], [tiles - 0.008, tiles], [NEAR, halfZ], 0.002);
-  for (let z = halfZ - size; z > NEAR; z -= size) slab(kit, wall, '#77787c', [right + 0.09, halfX], [tiles - 0.008, tiles], [z - 0.012, z + 0.012], 0.002);
+  for (let x = right + size; x < RIGHT; x += size) slab(kit, wall, '#77787c', [x - 0.012, x + 0.012], [tiles - 0.008, tiles], [NEAR, halfZ], 0.002);
+  for (let z = halfZ - size; z > NEAR; z -= size) slab(kit, wall, '#77787c', [right + 0.09, RIGHT], [tiles - 0.008, tiles], [z - 0.012, z + 0.012], 0.002);
   slab(kit, strip, '#ffffff', [right + size + 0.02, right + 2 * size - 0.02], [tiles - 0.006, tiles], [halfZ - 4 * size + 0.02, halfZ - 3 * size - 0.02]);
 }
 
@@ -174,40 +178,39 @@ function buildHall(kit: Kit, m: Materials, paints: Paints): void {
 
 /** Derrière le comptoir : gorge lumineuse, pilier, placards gris et plan de travail. */
 function nook(kit: Kit, m: Materials, paints: Paints): void {
-  const { halfX } = ROOM;
   const { wall, cove } = paints;
   // Pilier blanc et sa gorge verticale, au premier plan
-  slab(kit, wall, WHITE, [-halfX, -4.9], [0, TOP], [0.4, 1.6]);
-  slab(kit, cove, '#ffffff', [-4.98, -4.9], [0.95, CEILING.soffit], [0.37, 0.4]);
-  slab(kit, cove, '#ffffff', [-halfX, -halfX + 0.02], [0.95, CEILING.soffit], [-3.2, 0.36]);
+  slab(kit, wall, WHITE, [LEFT, -2.75], [0, TOP], [-0.9, -0.5]);
+  slab(kit, cove, '#ffffff', [-2.83, -2.75], [0.95, CEILING.soffit], [-0.93, -0.9]);
+  slab(kit, cove, '#ffffff', [LEFT, LEFT + 0.02], [0.95, CEILING.soffit], [-4.5, -0.94]);
 
-  // Mur des placards, face à la caméra
-  const back = slantedWall(kit, paints, WHITE, [-halfX, 3.25], [-2.95, 3.6], TOP);
+  // Mur des placards, en biais
+  const back = slantedWall(kit, paints, WHITE, [LEFT, 1.9], [-2.1, 3.7], TOP);
   for (let i = 0; i < 3; i++) {
-    const x = 0.32 + 0.72 * (i + 0.5);
-    back.box(m.satin, GREY, [0.71, 1.15, 0.34], [x, 2.27, -0.17], 0.006);
-    back.add(CreateIcoSphere('knob', { radius: 0.018, subdivisions: 2, flat: false }, kit.scene), m.metal, '#e4e4e4', [x + (i === 1 ? -0.28 : 0.28), 1.98, -0.35]);
+    const x = 0.12 + 0.6 * (i + 0.5);
+    back.box(m.satin, GREY, [0.59, 1.15, 0.3], [x, 2.27, -0.15], 0.006);
+    back.add(CreateIcoSphere('knob', { radius: 0.018, subdivisions: 2, flat: false }, kit.scene), m.metal, '#e4e4e4', [x + (i === 1 ? -0.23 : 0.23), 1.98, -0.31]);
   }
-  back.box(m.satin, '#efefed', [2.5, 0.04, 0.55], [1.27, 0.74, -0.28], 0.008);
-  back.box(m.satin, '#c4c3c0', [2.5, 0.72, 0.04], [1.27, 0.36, -0.03], 0.006);
+  back.box(m.satin, '#efefed', [1.9, 0.04, 0.42], [1, 0.74, -0.21], 0.008);
+  back.box(m.satin, '#c4c3c0', [1.9, 0.72, 0.04], [1, 0.36, -0.03], 0.006);
   // Mallette à outils et bannettes
-  back.box(m.satin, '#26272b', [0.42, 0.11, 0.28], [1.75, 0.82, -0.3], 0.03);
-  for (const x of [1.63, 1.87]) back.box(m.satin, '#e8d02c', [0.06, 0.05, 0.02], [x, 0.83, -0.44], 0.006);
-  ['#b03a5b', '#7d9b3a', '#b03a5b'].forEach((hex, i) => back.box(m.satin, hex, [0.26, 0.05, 0.3], [1.1, 0.79 + i * 0.065, -0.3], 0.006));
+  back.box(m.satin, '#26272b', [0.42, 0.11, 0.28], [1.2, 0.82, -0.22], 0.03);
+  for (const x of [1.08, 1.32]) back.box(m.satin, '#e8d02c', [0.06, 0.05, 0.02], [x, 0.83, -0.365], 0.006);
+  ['#b03a5b', '#7d9b3a', '#b03a5b'].forEach((hex, i) => back.box(m.satin, hex, [0.26, 0.05, 0.3], [0.55, 0.79 + i * 0.065, -0.2], 0.006));
   // Lampe d'architecte
-  back.tube(m.metal, '#8b8d92', [[2.25, 0.76, -0.25], [2.05, 1.05, -0.25], [2.4, 1.24, -0.3]], 0.011);
-  back.box(m.metal, '#8b8d92', [0.17, 0.05, 0.09], [2.44, 1.21, -0.3], 0.02, [0, 0, -0.4]);
+  back.tube(m.metal, '#8b8d92', [[1.75, 0.76, -0.2], [1.55, 1.05, -0.2], [1.85, 1.24, -0.25]], 0.011);
+  back.box(m.metal, '#8b8d92', [0.17, 0.05, 0.09], [1.89, 1.21, -0.25], 0.02, [0, 0, -0.4]);
 
   // Pan de mur blanc en biais, du pilier des placards jusqu'au couloir
-  slab(kit, wall, WHITE, [-2.97, -2.85], [0, TOP], [3.3, 3.75]);
-  slantedWall(kit, paints, WHITE, [-2.85, 3.3], [HALL.left, ROOM.halfZ - 0.1], TOP);
-  chair(kit.at([-4.45, 0, 2.55], [0, 2.4, 0]), m, '#55595a');
+  slantedWall(kit, paints, WHITE, [-2.1, 3.7], [HALL.left, ROOM.halfZ - 0.1], TOP);
+  chair(kit.at([-2.5, 0, 1.55], [0, 2.4, 0]), m, '#55595a');
 }
 
 /** Comptoir : bandeau blanc en débord, lattes de bois et lumière chaude entre les deux. */
 function counter(kit: Kit, m: Materials, { warm }: Paints): void {
   const { x, z, top } = spans(HALLWAY.counter);
   const [back, face] = x;
+  const middle = (back + face) / 2;
   const band = top - 0.34;
   const recess = 0.1;
   slab(kit, m.satin, '#efeeeb', [back, face], [band, top], z, 0.008);
@@ -225,16 +228,16 @@ function counter(kit: Kit, m: Materials, { warm }: Paints): void {
   }
 
   // Cadre appuyé au mur, vaporisateur, trousse de secours, bibelots
-  picture(kit.at([-1.33, top, 2.55], [0, -0.45, 0]), m);
-  spray(kit.at([-1.1, top, 2.2], [0, 0.4, 0]), m);
-  slab(kit, m.satin, '#1f7a58', [-1.36, -1.14], [top, top + 0.17], [2.98, 3.12], 0.03);
-  slab(kit, m.satin, '#ffffff', [-1.27, -1.23], [top + 0.05, top + 0.13], [2.974, 2.982], 0.002);
-  slab(kit, m.satin, '#ffffff', [-1.29, -1.21], [top + 0.075, top + 0.105], [2.973, 2.981], 0.002);
-  slab(kit, m.satin, '#c9342e', [-1.16, -1.02], [top, top + 0.06], [2.7, 2.8], 0.014);
+  picture(kit.at([back + 0.14, top, 2.55], [0, -0.45, 0]), m);
+  spray(kit.at([middle, top, 2.2], [0, 0.4, 0]), m);
+  slab(kit, m.satin, '#1f7a58', [middle - 0.15, middle + 0.07], [top, top + 0.17], [2.98, 3.12], 0.03);
+  slab(kit, m.satin, '#ffffff', [middle - 0.06, middle - 0.02], [top + 0.05, top + 0.13], [2.974, 2.982], 0.002);
+  slab(kit, m.satin, '#ffffff', [middle - 0.08, middle], [top + 0.075, top + 0.105], [2.973, 2.981], 0.002);
+  slab(kit, m.satin, '#c9342e', [middle + 0.02, middle + 0.16], [top, top + 0.06], [2.7, 2.8], 0.014);
   for (const [at, hex] of [[3.3, '#e58a2b'], [3.42, '#e2b53a'], [3.55, '#d9682a']] as const) {
-    kit.add(CreateIcoSphere('knick', { radius: 0.055, subdivisions: 2, flat: false }, kit.scene), m.satin, hex, [-1.2, top + 0.05, at]);
+    kit.add(CreateIcoSphere('knick', { radius: 0.055, subdivisions: 2, flat: false }, kit.scene), m.satin, hex, [middle, top + 0.05, at]);
   }
-  kit.turned(m.satin, BLACK, [[0, 0], [0.05, 0], [0.045, 0.02], [0.05, 0.12], [0.03, 0.2], [0.028, 0.25], [0, 0.28]], [-1.15, top, 3.8], 14);
+  kit.turned(m.satin, BLACK, [[0, 0], [0.05, 0], [0.045, 0.02], [0.05, 0.12], [0.03, 0.2], [0.028, 0.25], [0, 0.28]], [middle + 0.05, top, 3.8], 14);
 }
 
 /** Bloc blanc du premier plan et sa main courante. Vers la caméra, il s'abaisse en bureau. */
@@ -257,13 +260,13 @@ function block(kit: Kit, m: Materials): void {
     for (const x of [0.02, 0.045, 0.07]) sign.box(m.satin, '#ffffff', [0.014, 0.08, 0.004], [x, 0, -0.004], 0.002, [0, 0, 0.35]);
   }
 
-  biscuits(kit.at([-1.25, high.top, -0.7], [0, 0.35, 0]), m);
-  slab(kit, m.satin, '#f3f3f1', [-1.6, -1.4], [high.top, high.top + 0.06], [-1.62, -1.44], 0.028);
-  slab(kit, m.satin, '#2f55c0', [-1.4, -1.28], [high.top + 0.01, high.top + 0.045], [-1.57, -1.5], 0.014);
-  kit.tube(m.metal, '#5d6066', [[-1.32, high.top + 0.012, -1.75], [-1.08, high.top + 0.012, -0.95]], 0.007);
-  kit.tube(m.satin, BLACK, [[-1.335, high.top + 0.014, -1.84], [-1.315, high.top + 0.014, -1.72]], 0.014);
+  biscuits(kit.at([face - 0.42, high.top, -1.7], [0, 0.35, 0]), m);
+  slab(kit, m.satin, '#f3f3f1', [face - 0.55, face - 0.35], [high.top, high.top + 0.06], [-0.85, -0.67], 0.028);
+  slab(kit, m.satin, '#2f55c0', [face - 0.35, face - 0.23], [high.top + 0.01, high.top + 0.045], [-0.8, -0.73], 0.014);
+  kit.tube(m.metal, '#5d6066', [[face - 0.3, high.top + 0.012, -1.75], [face - 0.08, high.top + 0.012, -0.95]], 0.007);
+  kit.tube(m.satin, BLACK, [[face - 0.32, high.top + 0.014, -1.84], [face - 0.297, high.top + 0.014, -1.72]], 0.014);
 
-  const screen = kit.at([-1.36, low.top, -2.35], [0, -1.25, 0]);
+  const screen = kit.at([face - 0.34, low.top, -2.45], [0, -1.25, 0]);
   screen.box(m.satin, BLACK, [0.26, 0.014, 0.2], [0, 0.007, 0.03], 0.005);
   screen.box(m.satin, BLACK, [0.05, 0.2, 0.03], [0, 0.1, 0.05], 0.008);
   screen.box(m.satin, BLACK, [0.6, 0.36, 0.028], [0, 0.34, 0], 0.01, [-0.08, 0, 0]);
@@ -324,8 +327,8 @@ function cabinet(kit: Kit, m: Materials): void {
     const at = z[0] + ((z[1] - z[0]) * i) / count;
     slab(kit, m.satin, '#77777a', [x[0] + 0.026, x[0] + 0.032], [0.03, top - 0.05], [at - 0.004, at + 0.004], 0.001);
   }
-  for (let i = 0; i < 7; i++) slab(kit, m.matte, i % 2 ? '#e9e6dd' : '#33383a', [1.08, 1.31], [top + i * 0.018, top + 0.016 + i * 0.018], [2.75, 3.05], 0.002);
-  const bag = kit.at([1.05, top, 3.35], [0, 0.4, 0]);
+  for (let i = 0; i < 7; i++) slab(kit, m.matte, i % 2 ? '#e9e6dd' : '#33383a', [x[0] + 0.28, x[0] + 0.5], [top + i * 0.018, top + 0.016 + i * 0.018], [z[0] + 0.12, z[0] + 0.42], 0.002);
+  const bag = kit.at([x[0] + 0.26, top, z[0] + 0.72], [0, 0.4, 0]);
   bag.box(m.fabric, '#d6cdb8', [0.4, 0.3, 0.2], [0, 0.15, 0], 0.07);
   bag.box(m.fabric, '#c9bfa8', [0.36, 0.14, 0.04], [0, 0.2, -0.1], 0.02);
   for (const side of [-0.06, 0.06]) bag.tube(m.fabric, '#c4b79a', [[-0.12, 0.28, side], [-0.08, 0.42, side], [0.08, 0.42, side], [0.12, 0.28, side]], 0.012);
@@ -341,19 +344,19 @@ function shellChair(kit: Kit, m: Materials): void {
 /** Le long du mur du fond, à droite : bureau noir encombré, et canapé noir devant. */
 function lounge(kit: Kit, m: Materials): void {
   const cloth = '#25262b';
-  slab(kit, m.satin, '#2c2d32', [2.6, 5.45], [0.7, 0.75], [4.35, 4.98], 0.008);
-  for (const x of [2.7, 4, 5.35]) slab(kit, m.satin, '#2c2d32', [x - 0.03, x + 0.03], [0, 0.7], [4.4, 4.9], 0.006);
-  slab(kit, m.fabric, cloth, [2.75, 5.3], [0.14, 0.42], [3.55, 4.3], 0.06);
-  slab(kit, m.fabric, cloth, [2.75, 5.3], [0.3, 0.72], [4.1, 4.32], 0.08);
-  for (const x of [2.85, 5.2]) slab(kit, m.fabric, cloth, [x - 0.12, x + 0.12], [0.14, 0.58], [3.52, 4.3], 0.07);
-  for (const x of [3.5, 4.55]) slab(kit, m.fabric, '#2f3036', [x - 0.5, x + 0.5], [0.38, 0.5], [3.56, 4.12], 0.05);
+  slab(kit, m.satin, '#2c2d32', [3.1, 4.8], [0.7, 0.75], [4.55, 4.98], 0.008);
+  for (const x of [3.16, 4.74]) slab(kit, m.satin, '#2c2d32', [x - 0.03, x + 0.03], [0, 0.7], [4.6, 4.9], 0.006);
+  slab(kit, m.fabric, cloth, [3.15, 4.8], [0.14, 0.42], [3.85, 4.5], 0.06);
+  slab(kit, m.fabric, cloth, [3.15, 4.8], [0.3, 0.72], [4.32, 4.54], 0.08);
+  for (const x of [3.24, 4.71]) slab(kit, m.fabric, cloth, [x - 0.1, x + 0.1], [0.14, 0.58], [3.82, 4.5], 0.07);
+  for (const x of [3.64, 4.3]) slab(kit, m.fabric, '#2f3036', [x - 0.32, x + 0.32], [0.38, 0.5], [3.86, 4.34], 0.05);
 
-  slab(kit, m.matte, '#f3f3f1', [3.0, 3.25], [0.75, 0.758], [4.5, 4.75], 0.002);
-  slab(kit, m.satin, '#2f8f9a', [3.4, 3.7], [0.75, 0.79], [4.5, 4.75], 0.012);
-  const sport = CreateIcoSphere('bag', { radiusX: 0.42, radiusY: 0.13, radiusZ: 0.17, subdivisions: 4, flat: false }, kit.scene);
-  kit.add(sport, m.fabric, '#7b2f63', [4.35, 0.87, 4.65]);
-  kit.box(m.fabric, BLACK, [0.4, 0.52, 0.26], [5.1, 1, 4.65], 0.1, [0.12, 0.2, 0]);
-  kit.box(m.fabric, '#2b2c31', [0.3, 0.24, 0.1], [5.08, 0.93, 4.5], 0.04, [0.12, 0.2, 0]);
+  slab(kit, m.matte, '#f3f3f1', [3.2, 3.42], [0.75, 0.758], [4.6, 4.85], 0.002);
+  slab(kit, m.satin, '#2f8f9a', [3.45, 3.68], [0.75, 0.79], [4.62, 4.85], 0.012);
+  const sport = CreateIcoSphere('bag', { radiusX: 0.32, radiusY: 0.13, radiusZ: 0.15, subdivisions: 4, flat: false }, kit.scene);
+  kit.add(sport, m.fabric, '#7b2f63', [4.05, 0.87, 4.75]);
+  kit.box(m.fabric, BLACK, [0.36, 0.5, 0.24], [4.58, 0.99, 4.75], 0.1, [0.12, 0.2, 0]);
+  kit.box(m.fabric, '#2b2c31', [0.28, 0.22, 0.1], [4.56, 0.92, 4.6], 0.04, [0.12, 0.2, 0]);
 }
 
 /** Table blanche à plateau de verre sombre, avec ce qui traîne après la pause. */
@@ -363,28 +366,28 @@ function table(kit: Kit, m: Materials): void {
   slab(kit, m.satin, '#eceae5', x, [top - 0.13, top - 0.008], z, 0.006);
   slab(kit, m.gloss, '#12313b', [x[0] + 0.012, x[1] - 0.012], [top - 0.01, top], [z[0] + 0.012, z[1] - 0.012], 0.003);
   for (const side of [x[0] + leg / 2, x[1] - leg / 2]) for (const end of [z[0] + 0.15, z[1] - 0.15]) {
-    slab(kit, m.satin, '#eceae5', [side - leg / 2, side + leg / 2], [0, top - 0.12], [end - 0.15, end + 0.15], 0.006);
+    slab(kit, m.satin, '#eceae5', [side - leg / 2, side + leg / 2], [0, top - 0.12], [end - 0.13, end + 0.13], 0.006);
   }
 
   const on = (px: number, pz: number, turn = 0): Kit => kit.at([px, top, pz], [0, turn, 0]);
   // Pastilles, téléphone, bouteille couchée, mouchoirs, gourde, gel et sachets
-  on(1.08, -0.52).turned(m.satin, '#1f3d86', [[0, 0], [0.03, 0], [0.03, 0.09], [0, 0.09]], [0, 0, 0], 18);
-  on(1.08, -0.52).turned(m.satin, '#ffffff', [[0.032, 0.085], [0.032, 0.12], [0, 0.12]], [0, 0, 0], 18);
-  on(1.33, -0.62, 1.2).box(m.gloss, '#e4e4e6', [0.075, 0.009, 0.155], [0, 0.005, 0], 0.004);
-  kit.at([1.52, top + 0.036, -0.85], [0, 0.5, Math.PI / 2]).turned(m.gloss, '#2f9a55', [[0, 0], [0.034, 0], [0.036, 0.13], [0.014, 0.19], [0.014, 0.23], [0, 0.23]], [0, 0, 0], 18);
-  const tissues = on(1.45, -1.2, 0.35);
+  on(1.61, -1.45).turned(m.satin, '#1f3d86', [[0, 0], [0.03, 0], [0.03, 0.09], [0, 0.09]], [0, 0, 0], 18);
+  on(1.61, -1.45).turned(m.satin, '#ffffff', [[0.032, 0.085], [0.032, 0.12], [0, 0.12]], [0, 0, 0], 18);
+  on(1.70, -1.74, 1.2).box(m.gloss, '#e4e4e6', [0.075, 0.009, 0.155], [0, 0.005, 0], 0.004);
+  kit.at([1.92, top + 0.036, -1.96], [0, 0.5, Math.PI / 2]).turned(m.gloss, '#2f9a55', [[0, 0], [0.034, 0], [0.036, 0.13], [0.014, 0.19], [0.014, 0.23], [0, 0.23]], [0, 0, 0], 18);
+  const tissues = on(2.25, -1.88, 0.35);
   tissues.box(m.satin, '#58a9dc', [0.25, 0.08, 0.13], [0, 0.04, 0], 0.006);
   tissues.add(CreateIcoSphere('tissue', { radiusX: 0.055, radiusY: 0.06, radiusZ: 0.035, subdivisions: 1 }, kit.scene), m.matte, '#fafafa', [0, 0.1, 0]);
-  const flask = on(1.62, -0.98);
+  const flask = on(2.05, -2.07);
   flask.turned(m.gloss, '#e27a86', [[0, 0], [0.038, 0], [0.04, 0.17], [0.03, 0.19], [0, 0.19]], [0, 0, 0], 20);
   flask.turned(m.satin, '#ff7a1f', [[0.042, 0.08], [0.044, 0.12]], [0, 0, 0], 20);
   flask.turned(m.satin, '#ff7a1f', [[0.036, 0.18], [0.036, 0.23], [0.015, 0.25], [0, 0.25]], [0, 0, 0], 20);
-  const gel = on(1.12, -1.55);
+  const gel = on(2.59, -1.50);
   gel.turned(m.gloss, '#bfe3e6', [[0, 0], [0.036, 0], [0.036, 0.13], [0.012, 0.15], [0.012, 0.18], [0, 0.18]], [0, 0, 0], 18);
   gel.box(m.satin, '#1fa39a', [0.05, 0.018, 0.03], [-0.01, 0.185, 0], 0.006);
-  on(1.15, -1.95, 0.9).box(m.gloss, '#111216', [0.08, 0.009, 0.16], [0, 0.005, 0], 0.004);
+  on(2.97, -1.53, 0.9).box(m.gloss, '#111216', [0.08, 0.009, 0.16], [0, 0.005, 0], 0.004);
   for (let i = 0; i < 9; i++) {
-    const at: Triple = [1.4 + 0.075 * (i % 4), 0.005 + 0.001 * i, -1.5 - 0.085 * Math.floor(i / 4)];
+    const at: Triple = [2.6 + 0.085 * Math.floor(i / 4), 0.005 + 0.001 * i, -1.75 - 0.075 * (i % 4)];
     on(0, 0).box(m.satin, i % 3 ? '#c8261f' : '#8f1a17', [0.09, 0.008, 0.06], at, 0.003, [0, i * 0.9, 0]);
   }
 }

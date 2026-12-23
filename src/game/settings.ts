@@ -7,7 +7,7 @@ export interface Choice<Value> {
 }
 
 /** Nombre de joueurs au total, autour de la poubelle. */
-export const PLAYER_COUNTS = [3, 4, 5, 6, 7] as const;
+export const PLAYER_COUNTS = [3, 4, 5, 6] as const;
 export const MAX_PLAYERS = Math.max(...PLAYER_COUNTS);
 
 /** Lieux proposés. Leur décor est décrit dans `render/venues.ts`, leur photo dans `ui/menu.ts`. */

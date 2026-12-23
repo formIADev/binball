@@ -1,15 +1,19 @@
+import { PLAY } from './config';
 import type { Vec3 } from './types';
 
-/** Meuble plein, posé au sol : un ballon manqué ou perdu rebondit dessus. */
+/** Meuble ou mur plein, posé au sol : un ballon manqué ou perdu rebondit dessus. */
 export interface Obstacle {
   min: Vec3;
   max: Vec3;
 }
 
-/** Terrain d'un lieu. Partout, les joueurs sont à la même distance de la poubelle : seules leurs places autour changent. */
+/** Position au sol. La poubelle est en (0, 0), x va vers la droite et z vers le fond. */
+export type Place = Readonly<Pick<Vec3, 'x' | 'z'>>;
+
+/** Terrain d'un lieu : où se tiennent les joueurs, et ce qui les entoure. */
 export interface Field {
-  /** Angle de chaque joueur autour de la poubelle, en radians. 0 est à droite, π/2 au fond. */
-  places(count: number): number[];
+  /** Place de chaque joueur, tourné vers la poubelle. */
+  places(count: number): Place[];
   obstacles: readonly Obstacle[];
 }
 
@@ -21,42 +25,57 @@ const box = (x: readonly [number, number], z: readonly [number, number], height:
 /** Joueurs en cercle régulier, au milieu d'une pièce dégagée. */
 export const OPEN_FIELD: Field = {
   // Pas de joueur dans l'axe de la caméra (z négatif) : de dos, il cacherait le ballon.
-  places: (count) => Array.from({ length: count }, (_, i) => -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / count),
+  places: (count) =>
+    Array.from({ length: count }, (_, i) => {
+      const angle = -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / count;
+      return { x: PLAY.circleRadius * Math.cos(angle), z: PLAY.circleRadius * Math.sin(angle) };
+    }),
   obstacles: [],
 };
 
+/** Assez haut pour qu'aucun ballon ne passe par-dessus. */
+const WALL = 8;
+
 /**
- * Le couloir de l'accueil, large de 1,85 m, d'après photo. Les largeurs et les hauteurs sont réelles, les
- * longueurs étirées d'une moitié pour laisser jouer. La poubelle est au milieu du passage.
+ * Le couloir de l'accueil, d'après photos, élargi à 2,80 m pour jouer. À gauche, un mur ferme la
+ * pièce juste derrière le comptoir. La poubelle est au milieu du passage.
  */
 export const HALLWAY = {
   /** Comptoir à lattes, à gauche. */
-  counter: box([-1.42, -1], [0.75, 4.5], 1.1),
+  counter: box([-1.9, -1.4], [0.75, 4.5], 1.1),
   /** Bloc blanc, à gauche au premier plan : une partie haute, puis un bureau plus bas. */
-  block: box([-1.65, -1], [-1.95, -0.5], 1.09),
-  lowDesk: box([-1.65, -1], [-6, -1.95], 0.74),
-  /** Meuble bas, à droite. */
-  cabinet: box([0.8, 1.36], [1.1, 3.7], 0.76),
-  /** Table à plateau de verre, à droite au premier plan. */
-  table: box([0.86, 1.75], [-4.7, -0.3], 0.75),
+  block: box([-2.05, -1.4], [-1.95, -0.5], 1.09),
+  lowDesk: box([-2.05, -1.4], [-7, -1.95], 0.74),
+  /** Meuble bas, à droite au fond. */
+  cabinet: box([1.4, 1.95], [3.75, 5], 0.76),
+  /** Table à plateau de verre, à droite : elle part du couloir et s'allonge vers le mur. */
+  table: box([1.4, 3.9], [-2.4, -1.2], 0.75),
+  /** Les murs, plus proches que ceux de la salle (`ROOM`). */
+  leftWall: box([-7, -3.1], [-10, 5], WALL),
+  rightWall: box([4.85, 7], [-10, 5], WALL),
 } as const;
 
-/** Écart entre deux voisins du même côté du couloir. */
-const FAN = (35 * Math.PI) / 180;
-
 /**
- * Les joueurs jouent par-dessus les meubles : la moitié derrière le comptoir, l'autre derrière la
- * table. En nombre impair, le dernier est au bout du couloir. Regroupés sur les côtés, ils ont
- * assez de recul pour que leurs passes franchissent le comptoir.
+ * Places dans le couloir : un joueur de chaque côté, dans les passages entre les meubles, deux
+ * au fond et deux devant. Ceux de devant sont plus serrés, pour ne pas cacher les autres.
  */
-export const HALLWAY_FIELD: Field = {
-  places(count) {
-    const perSide = Math.floor(count / 2);
-    const step = perSide === 2 ? 1.3 * FAN : FAN;
-    const fan = Array.from({ length: perSide }, (_, i) => (i - (perSide - 1) / 2) * step);
-    // Dans le même sens que `OPEN_FIELD` : la droite, le fond, puis la gauche, en partant du premier plan.
-    const end = count % 2 ? [Math.PI / 2] : [];
-    return [...fan, ...end, ...fan.map((angle) => angle + Math.PI)];
-  },
-  obstacles: Object.values(HALLWAY),
-};
+const SPOTS = {
+  /** Entre la table et le meuble du fond. */
+  right: { x: 1.45, z: 0.3 },
+  backRight: { x: 0.85, z: 2.4 },
+  back: { x: 0, z: 2.8 },
+  backLeft: { x: -0.85, z: 2.4 },
+  /** Entre le comptoir et le bloc blanc. */
+  left: { x: -1.45, z: 0.12 },
+  frontLeft: { x: -0.62, z: -1.75 },
+  frontRight: { x: 0.62, z: -1.75 },
+} as const satisfies Record<string, Place>;
+
+/** Dans l'ordre où on les rencontre en tournant autour de la poubelle. */
+function hallwayPlaces(count: number): Place[] {
+  const { right, backRight, back, backLeft, left, frontLeft, frontRight } = SPOTS;
+  const far = count === 3 ? [back] : [backRight, backLeft];
+  return [right, ...far, left, ...[frontLeft, frontRight].slice(0, Math.max(0, count - 4))];
+}
+
+export const HALLWAY_FIELD: Field = { places: hallwayPlaces, obstacles: Object.values(HALLWAY) };

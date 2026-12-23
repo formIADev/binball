@@ -26,7 +26,7 @@ Le menu d'intro propose **Nouvelle partie**, avec trois réglages :
 
 | Réglage | Choix | Par défaut |
 |---|---|---|
-| Nombre de joueurs, au total | 3 à 7 | 5 |
+| Nombre de joueurs, au total | 3 à 6 | 5 |
 | Lieu | Le bureau, l'accueil | Le bureau |
 | Vitesse du jeu | Lente (× 0,75), normale, rapide (× 1,2) | Normale |
 

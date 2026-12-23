@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COUNTS, SPEEDS } from '../game/settings';
-import { resolveCollisions } from './collisions';
+import { bodyAxis, resolveCollisions } from './collisions';
 import { BALL, BIN, DT, PASS_POWER, PASSES, PLAY, ROOM, TICK_RATE, TIMING } from './config';
 import { HALLWAY, HALLWAY_FIELD, OPEN_FIELD } from './field';
 import { nextRandom } from './rng';
@@ -40,8 +40,8 @@ describe.each(cases)('%s, à %i joueurs', (_name, count, field) => {
     const { players } = createGame(1, count, field);
     expect(players).toHaveLength(count);
     for (const { home } of players) {
-      expect(Math.hypot(home.x, home.z)).toBeCloseTo(PLAY.circleRadius);
-      if (home.z < 0) expect(Math.abs(home.x)).toBeGreaterThan(1);
+      if (field === OPEN_FIELD) expect(Math.hypot(home.x, home.z)).toBeCloseTo(PLAY.circleRadius);
+      if (home.z < -1) expect(Math.abs(home.x)).toBeGreaterThan(0.6);
       // Ni dans un meuble, ni collé contre lui.
       for (const { min, max } of field.obstacles) {
         const gap = Math.hypot(Math.max(min.x - home.x, 0, home.x - max.x), Math.max(min.z - home.z, 0, home.z - max.z));
@@ -85,9 +85,10 @@ describe.each(cases)('%s, à %i joueurs', (_name, count, field) => {
         kickOff(state, shooter);
         strike(state, { playerId: shooter, kind: 'super', target });
         const events = advance(state, () => {
-          const { x, z } = state.players[target]!.p;
+          const { x, z } = bodyAxis(state.players[target]!);
           expect(Math.abs(x)).toBeLessThan(ROOM.halfX);
           expect(Math.abs(z)).toBeLessThan(ROOM.halfZ);
+          for (const { min, max } of field.obstacles) expect(x > min.x && x < max.x && z > min.z && z < max.z).toBe(false);
           return state.phase === 'service';
         });
         expect(events.map(({ type }) => type)).toContain('floor');

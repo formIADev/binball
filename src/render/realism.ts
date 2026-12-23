@@ -82,9 +82,9 @@ export const RECEPTION_ATMOSPHERE: Atmosphere = {
   front: { color: '#fff1e2', intensity: 1.3 },
   back: { color: '#d5e2ff', intensity: 1.2 },
   lamps: [
-    { color: '#ffb066', intensity: 7, range: 4, position: [-0.7, 0.6, 2.4] },
+    { color: '#ffb066', intensity: 7, range: 4, position: [-1.1, 0.6, 2.4] },
     { color: '#f1f6ff', intensity: 5, range: 6, position: [-0.2, 2.6, 2] },
-    { color: '#fff3e2', intensity: 4, range: 6, position: [-3.4, 2.6, 1.2] },
+    { color: '#fff3e2', intensity: 4, range: 6, position: [-2.5, 2.6, 1] },
   ],
   wall: '#e4e4e2',
   sideWall: '#e4e4e2',

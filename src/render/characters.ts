@@ -109,7 +109,6 @@ const LOOKS: readonly Look[] = [
     : { model: 'women', parts: ['bun-head', 'dress-body', 'dress-legs', 'pumps-feet'], skin: '#f3d2b5', hair: '#d8b25e' },
   { model: 'men', parts: ['bearded-head', 'suit-body', 'suit-legs', 'suit-feet'], skin: '#5f3d2a', hair: '#1d1a1a' },
   { model: 'men', parts: ['short-hair-head', 'tshirt-body', 'jeans-legs', 'sneakers-feet'], skin: '#f3cdb0', hair: '#a8502a' },
-  { model: 'women', parts: ['bun-head', 'tshirt-body', 'trousers-legs', 'shoes-feet'], skin: '#c68d62', hair: '#2a1a14' },
 ];
 
 /** Couleur de chaque matériau des modèles, d'après son nom. */
