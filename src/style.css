@@ -26,11 +26,31 @@ body {
   cursor: crosshair;
 }
 
+/* Super-tir : traits de vitesse de dessin animé, qui convergent vers le ballon. */
+.speed-lines {
+  --turn: 0deg;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background:
+    repeating-conic-gradient(from var(--turn) at var(--x) var(--y), transparent 0 5.3deg, #fff 5.6deg 5.9deg, transparent 6.2deg 11.7deg),
+    repeating-conic-gradient(from calc(-1.7 * var(--turn)) at var(--x) var(--y), transparent 0 13deg, #ffe9c4 13.5deg 14.4deg, transparent 15deg 23deg);
+  mask: radial-gradient(circle at var(--x) var(--y), transparent 30vmin, #000 95vmin);
+  animation: speed-lines 180ms infinite;
+}
+
+.speed-lines[hidden] {
+  display: none;
+}
+
 #hud {
   position: fixed;
   inset: 0;
   padding: clamp(12px, 2.5vw, 28px);
   pointer-events: none;
+  /* On peut viser en gardant le clic enfoncé : ne pas sélectionner le texte au passage. */
+  user-select: none;
   text-shadow: 0 1px 3px rgb(0 0 0 / 55%);
 }
 
@@ -114,22 +134,98 @@ body {
 .feedback[data-tone='poor'] { color: #ffb27d; }
 .feedback[data-tone='bad'] { color: #ff9a9a; }
 .feedback[data-tone='basket'] { color: #ffffff; }
+.feedback[data-tone='super'] { color: #ffb03b; }
 
-.hint {
+/* Placée sur le point de frappe, puis décalée à côté de l'anneau. */
+.gauge {
   position: absolute;
-  bottom: clamp(56px, 9vh, 84px);
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 18px;
-  font-weight: 600;
+  top: -56px;
+  left: 44px;
+  width: 16px;
+  height: 112px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgb(19 23 36 / 78%);
+  box-shadow: 0 0 0 1.5px rgb(243 246 250 / 70%);
 }
 
-.keys {
+.gauge[data-side='left'] {
+  left: -60px;
+}
+
+.gauge[hidden] {
+  display: none;
+}
+
+.gauge i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  /* Bleu : trop court. Jaune : bien dosé. Rouge : fort et imprécis. */
+  background: linear-gradient(
+    to top,
+    #7fa8ff,
+    #a9c4ff calc(100% * var(--enough) - 12%),
+    #ffe27a calc(100% * var(--enough)),
+    #ff8a3d 75%,
+    #ff3b3b
+  );
+}
+
+/* Le bon dosage. */
+.gauge b {
+  position: absolute;
+  bottom: calc(3px + (100% - 6px) * var(--enough) - 1px);
+  left: -5px;
+  right: -5px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 3px rgb(0 0 0 / 70%);
+}
+
+/* À fond : la passe est la plus forte, et la moins précise. */
+.gauge.full {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 18px 4px rgb(255 59 59 / 80%);
+}
+
+.help {
   position: absolute;
   bottom: clamp(12px, 2.5vw, 24px);
   left: 12px;
   right: 12px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+/* Sur fond sombre : le joueur du premier plan et son anneau passent juste derrière. */
+#hud .help p {
+  padding: 5px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: rgb(19 23 36 / 78%);
+}
+
+.combo {
+  font-size: 22px;
+}
+
+.combo small {
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+/* Touche déjà jouée : même jaune que le bon dosage. */
+.combo .done {
+  background: var(--paper);
+  color: var(--paper-ink);
+  text-shadow: none;
+}
+
+#hud .keys {
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -174,7 +270,18 @@ kbd {
   100% { opacity: 0; transform: translateY(-14px); }
 }
 
+/* Une propriété personnalisée ne s'interpole pas : les traits sautent, comme d'un dessin au suivant. */
+@keyframes speed-lines {
+  0% { --turn: 0deg; }
+  33% { --turn: 37deg; }
+  66% { --turn: 101deg; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .speed-lines {
+    display: none;
+  }
+
   .note.bump,
   .note.drop {
     animation: none;

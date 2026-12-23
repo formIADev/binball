@@ -1,3 +1,4 @@
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
@@ -22,6 +23,32 @@ export function painted(scene: Scene, name: string, width: number, height: numbe
   texture.update();
   texture.anisotropicFilteringLevel = 16;
   return texture;
+}
+
+/** Photos d'une même matière : couleur, relief, puis occlusion, rugosité et métal dans une seule image. */
+export interface Photos {
+  color: string;
+  normal: string;
+  arm: string;
+}
+
+/** Habille un matériau de photos répétables, dont un exemplaire couvre `meters` mètres. */
+export function dressWithPhotos(material: PBRMaterial, photos: Photos, width: number, depth: number, meters: number): void {
+  const photo = (url: string) => {
+    const texture = tile(new Texture(url, material.getScene()), width, depth, meters);
+    texture.anisotropicFilteringLevel = 16;
+    return texture;
+  };
+  material.albedoTexture = photo(photos.color);
+  material.bumpTexture = photo(photos.normal);
+  // Relief au format OpenGL, alors que Babylon attend l'axe vertical dans l'autre sens.
+  material.invertNormalMapY = true;
+  material.metallicTexture = photo(photos.arm);
+  material.metallic = 1;
+  material.useAmbientOcclusionFromMetallicTextureRed = true;
+  material.useRoughnessFromMetallicTextureGreen = true;
+  material.useRoughnessFromMetallicTextureAlpha = false;
+  material.useMetallnessFromMetallicTextureBlue = true;
 }
 
 /** Relief répétable calculé à partir d'un dessin en niveaux de gris : clair en haut, sombre en creux. */

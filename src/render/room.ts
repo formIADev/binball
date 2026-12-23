@@ -5,6 +5,9 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import parquetArm from '../assets/textures/parquet-arm.webp';
+import parquetPhoto from '../assets/textures/parquet-color.webp';
+import parquetNormal from '../assets/textures/parquet-normal.webp';
 import { ROOM } from '../sim/config';
 import { buildCity } from './city';
 import {
@@ -12,9 +15,10 @@ import {
   type Materials,
 } from './furniture';
 import { surface } from './palette';
+import { ATMOSPHERE, REALISTIC } from './realism';
 import type { Stage } from './scene';
 import { createKit, type Kit } from './shapes';
-import { painted, PARQUET_METERS, parquetColor, parquetGloss, parquetHeight, relief, rug, tile } from './textures';
+import { dressWithPhotos, painted, PARQUET_METERS, parquetColor, parquetGloss, parquetHeight, relief, rug, tile } from './textures';
 
 /** Sol prolongé vers la caméra : le mur proche existe dans la simulation, mais n'est pas affiché. */
 const FRONT_OVERHANG = 5;
@@ -24,8 +28,11 @@ const WINDOW = { left: -4.75, right: -0.75, bottom: 1.05, top: 3.1 } as const;
 /** Le tapis reste à l'intérieur du cercle des joueurs. */
 const RUG_RADIUS = 2.45;
 
-const WALL = '#8d84a6';
-const SIDE_WALL = '#857b9c';
+/** La photo du parquet couvre cette longueur. */
+const PARQUET_PHOTO_METERS = 3.4;
+/** La photo vient d'un parquet presque miroir : on le veut seulement satiné. */
+const PARQUET_ROUGHNESS = 3.4;
+
 const TRIM = '#6b4a38';
 
 /** Un bureau le soir, après le départ des autres. Le mobilier longe les murs, hors de la zone de jeu. */
@@ -76,6 +83,8 @@ export function buildRoom({ scene, shadows }: Stage): void {
   const lights = [m.bulb, m.shade, m.neon, m.screens];
   for (const mesh of finish()) {
     if (mesh.material !== m.wall && !lights.includes(mesh.material as (typeof lights)[number])) shadows.addShadowCaster(mesh);
+    // Rasante sur les murs, l'ombre aux bords nets y dessinerait des hachures.
+    if (REALISTIC && mesh.material === m.wall) mesh.receiveShadows = false;
   }
   buildRug(scene);
   buildFloor(scene);
@@ -89,14 +98,14 @@ function buildShell(kit: Kit, m: Materials): void {
   const { left, right, bottom, top } = WINDOW;
   const middle = halfZ + thick / 2;
   const wall = (x0: number, x1: number, y0: number, y1: number) =>
-    kit.box(m.wall, WALL, [x1 - x0, y1 - y0, thick], [(x0 + x1) / 2, (y0 + y1) / 2, middle], 0.002);
+    kit.box(m.wall, ATMOSPHERE.wall, [x1 - x0, y1 - y0, thick], [(x0 + x1) / 2, (y0 + y1) / 2, middle], 0.002);
   wall(-halfX - thick, left, 0, WALL_HEIGHT);
   wall(right, halfX + thick, 0, WALL_HEIGHT);
   wall(left, right, 0, bottom);
   wall(left, right, top, WALL_HEIGHT);
   kit.box(m.satin, TRIM, [2 * halfX, 0.12, 0.024], [0, 0.06, halfZ - 0.012], 0.006);
   for (const side of [-1, 1]) {
-    kit.box(m.wall, SIDE_WALL, [thick, WALL_HEIGHT, depth], [side * (halfX + thick / 2), WALL_HEIGHT / 2, -FRONT_OVERHANG / 2], 0.002);
+    kit.box(m.wall, ATMOSPHERE.sideWall, [thick, WALL_HEIGHT, depth], [side * (halfX + thick / 2), WALL_HEIGHT / 2, -FRONT_OVERHANG / 2], 0.002);
     kit.box(m.satin, TRIM, [0.024, 0.12, depth], [side * (halfX - 0.012), 0.06, -FRONT_OVERHANG / 2], 0.006);
   }
 
@@ -137,15 +146,19 @@ function buildFloor(scene: Scene): Mesh {
   floor.receiveShadows = true;
   floor.freezeWorldMatrix();
 
-  const cover = <T extends Parameters<typeof tile>[0]>(texture: T) => tile(texture, width, depth, PARQUET_METERS);
-  const oak = surface(scene, '#ffffff', { roughness: 1 });
+  const oak = surface(scene, '#ffffff', { roughness: REALISTIC ? PARQUET_ROUGHNESS : 1 });
   oak.name = 'parquet';
-  oak.albedoTexture = cover(painted(scene, 'parquet', 2048, 2048, parquetColor));
-  oak.bumpTexture = cover(relief(scene, 'parquet-relief', 1024, 0.7, parquetHeight));
-  oak.metallicTexture = cover(painted(scene, 'parquet-gloss', 512, 512, parquetGloss));
-  oak.useRoughnessFromMetallicTextureGreen = true;
-  oak.useRoughnessFromMetallicTextureAlpha = false;
-  oak.useMetallnessFromMetallicTextureBlue = true;
+  if (REALISTIC) {
+    dressWithPhotos(oak, { color: parquetPhoto, normal: parquetNormal, arm: parquetArm }, width, depth, PARQUET_PHOTO_METERS);
+  } else {
+    const cover = <T extends Parameters<typeof tile>[0]>(texture: T) => tile(texture, width, depth, PARQUET_METERS);
+    oak.albedoTexture = cover(painted(scene, 'parquet', 2048, 2048, parquetColor));
+    oak.bumpTexture = cover(relief(scene, 'parquet-relief', 1024, 0.7, parquetHeight));
+    oak.metallicTexture = cover(painted(scene, 'parquet-gloss', 512, 512, parquetGloss));
+    oak.useRoughnessFromMetallicTextureGreen = true;
+    oak.useRoughnessFromMetallicTextureAlpha = false;
+    oak.useMetallnessFromMetallicTextureBlue = true;
+  }
 
   const mirror = new MirrorTexture('mirror', 1024, scene, true);
   mirror.mirrorPlane = new Plane(0, -1, 0, 0);
@@ -153,8 +166,7 @@ function buildFloor(scene: Scene): Mesh {
   // les bureaux et le tapis, leurs reflets ressemblent à des éclats de verre.
   mirror.renderListPredicate = (mesh) => mesh !== floor && !/^(signal|screens)/.test(mesh.material?.name ?? '');
   oak.reflectionTexture = mirror;
-  // Plus que nature : à cet angle, un vrai vernis ne refléterait presque rien.
-  oak.environmentIntensity = 2.2;
+  oak.environmentIntensity = ATMOSPHERE.floorReflection;
   floor.material = oak;
   return floor;
 }

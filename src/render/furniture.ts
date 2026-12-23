@@ -6,9 +6,16 @@ import { CreateRibbon } from '@babylonjs/core/Meshes/Builders/ribbonBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
+import wallArm from '../assets/textures/wall-arm.webp';
+import wallColor from '../assets/textures/wall-color.webp';
+import wallNormal from '../assets/textures/wall-normal.webp';
 import { light, linear, surface } from './palette';
+import { ATMOSPHERE, REALISTIC, type Glow } from './realism';
 import type { Kit, Triple } from './shapes';
-import { dice, painted, posters, relief, screens, speckle, tactics, tile, woodGrain } from './textures';
+import { dice, dressWithPhotos, painted, posters, relief, screens, speckle, tactics, tile, woodGrain } from './textures';
+
+/** La photo du mur couvre cette longueur. */
+const WALL_METERS = 3;
 
 export type Materials = ReturnType<typeof createMaterials>;
 
@@ -32,7 +39,8 @@ export function createMaterials(scene: Scene) {
   };
 
   const wall = plain('wall', 0.92);
-  wall.bumpTexture = relief(scene, 'plaster', 512, 1.6, speckle(5000, 5));
+  if (REALISTIC) dressWithPhotos(wall, { color: wallColor, normal: wallNormal, arm: wallArm }, 1, 1, WALL_METERS);
+  else wall.bumpTexture = relief(scene, 'plaster', 512, 1.6, speckle(5000, 5));
   const wood = plain('wood', 0.48);
   wood.albedoTexture = tile(painted(scene, 'wood', 1024, 512, woodGrain), 1, 1, 1);
   const fabric = plain('fabric', 1);
@@ -63,9 +71,9 @@ export function createMaterials(scene: Scene) {
   };
 }
 
-function lamp(kit: Kit, hex: string, intensity: number, range: number, position: Triple): void {
+function lamp(kit: Kit, { color, intensity }: Glow, range: number, position: Triple): void {
   const point = new PointLight('lamp', new Vector3(...position), kit.scene);
-  point.diffuse = linear(hex);
+  point.diffuse = linear(color);
   point.intensity = intensity;
   point.range = range;
 }
@@ -337,7 +345,7 @@ export function neonSign(kit: Kit, m: Materials): void {
 
 /** Les sources qui éclairent vraiment la pièce. Peu nombreuses : chacune coûte à chaque pixel. */
 export function roomLamps(kit: Kit): void {
-  lamp(kit, '#ffb066', 9, 7, [4.75, 1.75, 4.2]);
-  lamp(kit, '#ffc080', 7, 6, [-2.6, 2.45, 3.9]);
-  lamp(kit, '#ff5f7e', 3, 4, [3.95, 2.5, 4.5]);
+  lamp(kit, ATMOSPHERE.floorLamp, 7, [4.75, 1.75, 4.2]);
+  lamp(kit, ATMOSPHERE.globes, 6, [-2.6, 2.45, 3.9]);
+  lamp(kit, ATMOSPHERE.neon, 4, [3.95, 2.5, 4.5]);
 }

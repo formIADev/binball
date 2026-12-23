@@ -4,15 +4,18 @@ import { buildBin } from './render/bin';
 import { createCameraRig } from './render/camera';
 import { buildCharacters } from './render/characters';
 import { createEffects } from './render/effects';
-import { buildMarkers } from './render/markers';
+import { buildFire } from './render/fire';
+import { buildMarkers, strikePoint } from './render/markers';
 import { buildRoom } from './render/room';
 import { createStage } from './render/scene';
 import { shotTimeScale } from './render/slowMotion';
+import { ballStretch } from './render/superShot';
 import { BODY, DT, PLAY, PLAYER_COUNT } from './sim/config';
 import { createGame, step } from './sim/step';
 import type { GameEvent, Vec3 } from './sim/types';
 import './style.css';
-import { createHud } from './ui/hud';
+import { createHud, type Gauge } from './ui/hud';
+import { createSpeedLines } from './ui/speedLines';
 
 const BEST_KEY = 'binball.best';
 const STEP_MS = DT * 1000;
@@ -31,9 +34,11 @@ const characters = await buildCharacters(stage, PLAYER_COUNT).catch((error: unkn
   throw error;
 });
 const markers = buildMarkers(stage);
+const fire = buildFire(stage);
 // Attend aussi la compilation des shaders : le jeu ne démarre pas sur des saccades.
 const effects = await createEffects(stage);
 const hud = createHud(overlay);
+const speedLines = createSpeedLines(overlay);
 
 const state = createGame(Date.now());
 let best = Number(localStorage.getItem(BEST_KEY)) || 0;
@@ -59,7 +64,8 @@ function react(event: GameEvent): void {
   hud.announce(event);
   rig.react(event);
   // `previous` date du début du tick : le ballon y est encore au point d'impact.
-  if (event.type === 'kick') characters.swing(event.playerId, event.touch, previous.ball);
+  if (event.type === 'kick' || event.type === 'superCharge') characters.swing(event.playerId, event.touch, previous.ball);
+  fire.react(event, state, previous.ball);
   if (event.type === 'rim') bin.shake(Math.min(0.6, event.speed / 6));
   if (event.type === 'floor') characters.react('dismay');
   if (event.type === 'basket') {
@@ -76,6 +82,19 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const timeScale = () => (reducedMotion.matches ? 1 : shotTimeScale(state));
 /** Durée réelle d'un tick. Le ralenti étire les ticks, la simulation n'en sait rien. */
 const tickMs = () => STEP_MS / timeScale();
+
+/** Jauge de la passe, à côté du point de frappe : la charge en cours, puis la puissance retenue jusqu'au contact. */
+function passGauge(now: number): Gauge | null {
+  const waiting = state.buffered?.command;
+  const power = waiting?.kind === 'pass' ? waiting.power : controller.charge(state, now);
+  if (power === null) return null;
+  const { x, y, z } = strikePoint(state);
+  // Du côté opposé au passeur, pour ne pas cacher le ballon qui arrive. À l'engagement, vers l'extérieur.
+  const from = state.flight?.from ?? state.active;
+  const origin = from === state.active ? 0 : state.players[from]!.home.x;
+  const side = origin < state.players[state.active]!.home.x ? 'right' : 'left';
+  return { power, charging: !waiting, side, ...rig.toScreen(x, y, z) };
+}
 
 let previous = snapshot();
 /** Instant réel jusqu'auquel la simulation a avancé. */
@@ -105,10 +124,16 @@ stage.engine.runRenderLoop(() => {
   const ballPosition = mix(previous.ball, state.ball.p, alpha);
   const positions = state.players.map((player, id) => mix(previous.players[id]!, player.p, alpha));
   rig.update(state, ballPosition, seconds);
-  ball.update(ballPosition, state.ball.v, gameSeconds);
+  ball.update(ballPosition, state.ball.v, ballStretch(state), gameSeconds);
+  fire.update(state, ballPosition, gameSeconds);
   characters.update(state, positions, gameSeconds);
-  markers.update(state, positions, state.attemptUsed ? null : controller, seconds);
+  const { target, style } = controller;
+  const aim = state.attemptUsed ? null : { target, style, power: controller.charge(state, now) ?? 0 };
+  markers.update(state, positions, aim, seconds);
   bin.update(gameSeconds);
-  hud.update(state, best, controller.style);
   stage.scene.render();
+  // Après le rendu, qui met à jour la projection : la jauge ne traîne pas derrière la caméra.
+  hud.update(state, best, style, passGauge(now));
+  const blazing = state.superShot?.stance && state.superShot.outcome === null;
+  speedLines.update(blazing ? rig.toScreen(ballPosition.x, ballPosition.y, ballPosition.z) : null);
 });

@@ -10,6 +10,7 @@ import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent';
 import '@babylonjs/core/Rendering/prePassRendererSceneComponent';
 import { createQualityGovernor } from './quality';
+import { ATMOSPHERE } from './realism';
 import type { Stage } from './scene';
 
 export interface Effects {
@@ -59,11 +60,11 @@ export async function createEffects({ engine, scene }: Stage): Promise<Effects> 
   const { imageProcessing } = finish;
   imageProcessing.toneMappingEnabled = true;
   imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
-  imageProcessing.exposure = 1.15;
-  imageProcessing.contrast = 1.1;
+  imageProcessing.exposure = ATMOSPHERE.exposure;
+  imageProcessing.contrast = ATMOSPHERE.contrast;
   imageProcessing.vignetteEnabled = true;
   imageProcessing.vignetteWeight = 1.6;
-  imageProcessing.vignetteColor = new Color4(0.03, 0.02, 0.08, 0);
+  imageProcessing.vignetteColor = new Color4(...ATMOSPHERE.vignette, 0);
   // Casse les paliers dans les dégradés sombres.
   imageProcessing.ditheringEnabled = true;
 

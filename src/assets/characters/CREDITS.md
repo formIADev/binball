@@ -8,3 +8,31 @@ Modèles et animations de [Quaternius](https://quaternius.com), sous licence [CC
 | `women.glb` | Animated Woman, [en robe](https://poly.pizza/m/nIItLV9nxS) et [en t-shirt](https://poly.pizza/m/qJ2gsTUBHL) |
 
 Modifications : pièces réunies sur un seul squelette par fichier, pièces et matériaux renommés, animations inutiles retirées. `cheer` est l'animation `Wave` d'origine, avec le bras levé copié en miroir de l'autre côté.
+
+## Personnage réaliste
+
+`realistic.glb` vient de la bibliothèque [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) : modèle `Female_Adult_03`, animation d'attente `f_idle_neutral_01`.
+
+Modifications : squelette réorganisé et renommé comme celui des autres personnages, os du visage fondus dans la tête, textures réduites, brillance recalculée à partir de la carte spéculaire. Les animations autres que l'attente sont celles de `women.glb`, transférées sur ce squelette.
+
+> MIT License
+>
+> Copyright (c) 2020 Microsoft
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

@@ -9,7 +9,7 @@ export const SHIRTS = ['#e4572e', '#f2b134', '#2fa38b', '#8a63c9', '#d9e2ec'] as
 export const BALL_COLOR = '#ff8a3d';
 
 /** Lampes prises en compte par matériau. Babylon s'arrête à 4 par défaut, le bureau en compte davantage. */
-const MAX_LIGHTS = 8;
+export const MAX_LIGHTS = 8;
 
 export interface Finish {
   /** 0 : miroir, 1 : mat. */

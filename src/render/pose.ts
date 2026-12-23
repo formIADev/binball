@@ -18,13 +18,24 @@ export interface Poser {
   /**
    * Plie une jambe pour amener la cheville en `ankle`, ou au plus près si c'est trop loin.
    * `knee` est la direction vers laquelle pointe le genou. Les deux sont dans le repère du monde.
+   * Le pied garde son orientation, à plat au sol, sauf si `loose` : il tourne alors avec le tibia.
    */
-  bendLeg(side: Side, ankle: Vector3, knee: Vector3): void;
+  bendLeg(side: Side, ankle: Vector3, knee: Vector3, loose?: boolean): void;
+  /** Oriente un bras, à hauteur de `weight` (0 à 1). À appeler une fois le buste incliné. */
+  pointArm(side: Side, arm: ArmPose, weight: number): void;
+  /** Position actuelle de la base du crâne, dans le repère du monde. */
+  head(): Vector3;
   /** À appeler en dernier, pour remettre les pieds au bout des jambes. */
   settle(): void;
 }
 
 export type Side = 'L' | 'R';
+
+/** Directions du bras et de l'avant-bras, dans le repère du monde. */
+export interface ArmPose {
+  upper: Vector3;
+  lower: Vector3;
+}
 
 export interface Leg {
   hip: Vector3;
@@ -89,6 +100,7 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
   // Dans ce squelette, les pieds ne sont pas des enfants des jambes mais des voisins de `Body`.
   // Chaque animation les place au bon endroit, mais un mélange de deux animations les en écarte.
   const pelvis = findNode(root, 'Body');
+  const skull = findNode(root, 'Head');
   const bones = (side: Side) => ({
     foot: findNode(root, `Foot.${side}`),
     end: findNode(root, `LowerLeg.${side}_end`),
@@ -96,6 +108,12 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
     thigh: findNode(root, `UpperLeg.${side}`),
   });
   const legs = { L: bones('L'), R: bones('R') };
+  const armBones = (side: Side) => ({
+    upper: findNode(root, `UpperArm.${side}`),
+    lower: findNode(root, `LowerArm.${side}`),
+    wrist: findNode(root, `Wrist.${side}`),
+  });
+  const arms = { L: armBones('L'), R: armBones('R') };
   const matrixOf = ({ scaling, rotationQuaternion, position }: TransformNode) =>
     Matrix.Compose(scaling, rotationQuaternion!, position);
   /** Articulations d'une jambe dans le repère du squelette, celui des pieds et du bassin. */
@@ -110,19 +128,34 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
     };
   };
 
-  /** Passage du squelette au monde, recalculé car le joueur vient peut-être d'être déplacé. */
-  const skeletonToWorld = () => {
+  /** Passage d'une articulation au monde, recalculé car le joueur vient peut-être d'être déplacé. */
+  const toWorld = (joint: TransformNode) => {
     const lineage: TransformNode[] = [];
-    for (let node = pelvis.parent; node; node = node.parent) lineage.unshift(node as TransformNode);
+    for (let node: TransformNode | null = joint; node; node = node.parent as TransformNode | null) lineage.unshift(node);
     for (const node of lineage) node.computeWorldMatrix(true);
-    return lineage.at(-1)!.getWorldMatrix();
+    return joint.getWorldMatrix();
   };
+  const skeletonToWorld = () => toWorld(pelvis.parent as TransformNode);
 
   /** Tourne une articulation pour que l'os orienté selon `from` le soit selon `to`. */
   const turn = (node: TransformNode, parent: Quaternion, from: Vector3, to: Vector3) => {
     const delta = Quaternion.FromUnitVectorsToRef(from.normalize(), to.normalize(), new Quaternion());
     const rotation = node.rotationQuaternion!;
     rotation.copyFrom(Quaternion.Inverse(parent).multiply(delta).multiply(parent).multiply(rotation)).normalize();
+  };
+
+  /** Oriente l'os qui va de `node` à `child` selon `direction`, donnée dans le repère du squelette. */
+  const point = (node: TransformNode, child: TransformNode, direction: Vector3, weight: number) => {
+    let parent = Quaternion.Identity();
+    for (let bone = node.parent as TransformNode; ; bone = bone.parent as TransformNode) {
+      parent = bone.rotationQuaternion!.multiply(parent);
+      if (bone === pelvis) break;
+    }
+    const rotation = node.rotationQuaternion!;
+    const before = rotation.clone();
+    const from = child.position.applyRotationQuaternion(parent.multiply(rotation));
+    turn(node, parent, from, direction);
+    Quaternion.SlerpToRef(before, rotation, weight, rotation);
   };
 
   return {
@@ -136,7 +169,14 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
       ) as [Vector3, Vector3, Vector3];
       return { hip, knee, ankle, thigh: Vector3.Distance(hip, knee), shin: Vector3.Distance(knee, ankle) };
     },
-    bendLeg(side, ankle, knee) {
+    pointArm(side, arm, weight) {
+      const { upper, lower, wrist } = arms[side];
+      const toSkeleton = Matrix.Invert(skeletonToWorld());
+      point(upper, lower, Vector3.TransformNormal(arm.upper, toSkeleton), weight);
+      point(lower, wrist, Vector3.TransformNormal(arm.lower, toSkeleton), weight);
+    },
+    head: () => toWorld(skull).getTranslation(),
+    bendLeg(side, ankle, knee, loose = false) {
       const leg = legs[side];
       const toSkeleton = Matrix.Invert(skeletonToWorld());
       const now = jointsOf(leg);
@@ -155,9 +195,14 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
       const newShin = axis.scale(reach).subtractInPlace(newKnee);
 
       const body = pelvis.rotationQuaternion!;
+      const shinTurn = () => body.multiply(leg.thigh.rotationQuaternion!).multiply(leg.shin.rotationQuaternion!);
+      const before = shinTurn();
       turn(leg.thigh, body, now.knee.subtract(now.hip), newKnee);
       const turned = jointsOf(leg);
       turn(leg.shin, body.multiply(leg.thigh.rotationQuaternion!), turned.ankle.subtract(turned.knee), newShin);
+      if (!loose) return;
+      const foot = leg.foot.rotationQuaternion!;
+      foot.copyFrom(shinTurn().multiply(Quaternion.Inverse(before)).multiply(foot)).normalize();
     },
     settle() {
       for (const leg of [legs.L, legs.R]) leg.foot.position.copyFrom(jointsOf(leg).ankle);

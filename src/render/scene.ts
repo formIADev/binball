@@ -8,6 +8,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
 import { linear } from './palette';
+import { ATMOSPHERE, REALISTIC } from './realism';
 
 export interface Stage {
   engine: Engine;
@@ -30,27 +31,33 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   scene.detachControl();
 
   const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
-  ambient.intensity = 0.42;
-  ambient.diffuse = linear('#b9b4e8');
-  ambient.groundColor = linear('#8a6a78');
+  ambient.intensity = ATMOSPHERE.ambient.intensity;
+  ambient.diffuse = linear(ATMOSPHERE.ambient.color);
+  ambient.groundColor = linear(ATMOSPHERE.ambient.ground);
 
   // Presque à la verticale : l'ombre du ballon indique sa position au sol.
   const ceiling = new DirectionalLight('ceiling', new Vector3(-0.12, -1, 0.14), scene);
   ceiling.position = new Vector3(0, 8, 0);
-  ceiling.intensity = 3;
-  ceiling.diffuse = linear('#ffdcae');
+  ceiling.intensity = ATMOSPHERE.ceiling.intensity;
+  ceiling.diffuse = linear(ATMOSPHERE.ceiling.color);
 
   const shadows = new ShadowGenerator(2048, ceiling);
-  shadows.usePercentageCloserFiltering = true;
+  if (REALISTIC) {
+    // Nette au contact du sol, de plus en plus floue en s'éloignant de l'objet.
+    shadows.useContactHardeningShadow = true;
+    shadows.contactHardeningLightSizeUVRatio = 0.04;
+  } else {
+    shadows.usePercentageCloserFiltering = true;
+  }
   shadows.setDarkness(0);
 
-  // Réservées aux joueurs et aux objets de jeu : chaude de face, froide dans le dos.
+  // Réservées aux joueurs et aux objets de jeu.
   const front = new DirectionalLight('front', new Vector3(0.45, -0.5, 1), scene);
-  front.intensity = 1.5;
-  front.diffuse = linear('#ffd2a6');
+  front.intensity = ATMOSPHERE.front.intensity;
+  front.diffuse = linear(ATMOSPHERE.front.color);
   const back = new DirectionalLight('back', new Vector3(-0.5, -0.35, -1), scene);
-  back.intensity = 2.2;
-  back.diffuse = linear('#8f9dff');
+  back.intensity = ATMOSPHERE.back.intensity;
+  back.diffuse = linear(ATMOSPHERE.back.color);
   // Une liste vide éclairerait tout : les deux restent éteintes jusqu'au premier objet.
   front.setEnabled(false);
   back.setEnabled(false);

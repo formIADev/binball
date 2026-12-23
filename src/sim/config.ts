@@ -1,4 +1,4 @@
-import type { PassStyle, Quality, Touch } from './types';
+import type { PassStyle, Quality, SpecialTouch, Touch } from './types';
 
 /**
  * Tous les réglages de gameplay sont ici. Unités : mètres, secondes.
@@ -54,18 +54,39 @@ export const PLAY = {
   circleRadius: 3,
   shotApex: 2.4,
   kickHeight: 0.85,
-  /** Distance maximale que le receveur parcourt autour de sa place. Au-delà, il toucherait les meubles. */
+  /** Aucune passe ne monte plus haut : elle toucherait le plafond. */
+  maxApex: 3.2,
+  /** Distance maximale que le receveur parcourt autour du point visé par la passe, sa place si elle est bien dosée. Au-delà, il toucherait les meubles. */
   stepRadius: 0.9,
   runSpeed: 2 * GAME_SPEED,
   /** Plus lent en reculant : c'est ce qui rend gênant un ballon dans le corps. */
   backSpeed: 1.2 * GAME_SPEED,
   acceleration: 2.2 * GAME_SPEED ** 2,
+  /** Pour sauver une passe trop courte : vitesse et accélération multipliées d'autant, et lecture un peu plus rapide. */
+  sprint: { speed: 2.4, acceleration: 3.3, readShare: 0.5 },
   /** Part du vol avant que le receveur lise la trajectoire et se mette à bouger. */
   readShare: 0.55,
   /** Temps d'arrêt du frappeur avant de revenir à sa place. */
   followThrough: 0.3 / GAME_SPEED,
   /** Temps mort après un panier ou une chute. */
   pauseSeconds: 1.4 / GAME_SPEED,
+} as const;
+
+/**
+ * L'engagement, ballon au sol : la semelle le ramène, le bout du pied le lève, et il
+ * retombe au point de frappe comme une passe reçue.
+ */
+export const SERVICE = {
+  /** Distance entre le corps et le ballon, posé puis ramené. */
+  restFront: 0.56,
+  rolledFront: 0.34,
+  rollSeconds: 0.3 / GAME_SPEED,
+  /** Temps pour glisser le pied sous le ballon avant qu'il décolle. */
+  scoopSeconds: 0.13 / GAME_SPEED,
+  /** Assez haut pour laisser le temps de charger la passe à fond. */
+  apex: 1.8,
+  /** Temps mort quand le ballon levé retombe sans être frappé. */
+  retrySeconds: 0.7 / GAME_SPEED,
 } as const;
 
 export const TIMING = {
@@ -84,7 +105,7 @@ export const TIMING = {
 } as const;
 
 /**
- * Les trois façons de jouer un ballon reçu. Chacune couvre un disque de rayon `reach`,
+ * Les façons de jouer un ballon reçu. Chacune couvre un disque de rayon `reach`,
  * centré à `front` mètres du point de frappe : vers la poubelle si positif, vers le
  * corps si négatif. `height` est la hauteur du contact, `spread` multiplie la dispersion
  * de la frappe : mal placé, on frappe moins bien.
@@ -93,7 +114,30 @@ export const TOUCHES: Record<Touch, { height: number; front: number; reach: numb
   foot: { height: PLAY.kickHeight, front: 0, reach: 0.15, spread: 1 },
   stretch: { height: 0.65, front: 0.08, reach: 0.5, spread: 1.15 },
   thigh: { height: 0.9, front: -0.34, reach: 0.36, spread: 1.1 },
+  head: { height: 2.05, front: -0.52, reach: 0.3, spread: 1 },
+  knee: { height: 1.2, front: -0.22, reach: 0.3, spread: 1 },
+  heel: { height: 0.65, front: -0.12, reach: 0.3, spread: 1 },
 };
+/**
+ * Gestes spéciaux. La passe est alors destinée à la tête, au genou ou au talon plutôt qu'au
+ * pied. Ils ne changent ni les points, ni la précision, ni le risque de perdre le ballon.
+ */
+export const SPECIALS = {
+  /** Gestes tirés au sort : en retirer un suffit pour ne plus le voir. */
+  touches: ['head', 'knee', 'heel'] as readonly SpecialTouch[],
+  /** Part des ballons faciles, jouables du pied, reçus ainsi. */
+  share: 0.25,
+  /** Pas de fantaisie en plein sprint : urgence maximale du receveur. */
+  maxHurry: 0.25,
+  /** La passe doit monter au moins d'autant au-dessus du geste, pour lui retomber dessus. */
+  minFall: 0.2,
+  /** Vol minimal, en secondes : ces gestes touchent parfois le ballon plus tôt que le pied. */
+  minFlight: 0.55,
+  /** Sans frappe au contact, le ballon s'amortit sur le joueur et retombe devant lui à cette vitesse. */
+  dropSpeed: 0.8 * GAME_SPEED,
+  /** Repris en retard, il se joue encore de la tête au-dessus de `head`, du genou au-dessus de `knee`, puis du pied. */
+  lateFrom: { head: 1.6, knee: 1 },
+} as const;
 /** Part de `reach` dont le receveur se contente : il s'arrête dès que le ballon est jouable. */
 export const COMFORT = 0.6;
 
@@ -101,19 +145,67 @@ export const COMFORT = 0.6;
 type Spread = Record<Quality, number>;
 
 /**
- * Les trois passes. `apex` fixe la hauteur, donc la durée de vol ; `points` est le gain,
- * multiplié si la passe est parfaite.
+ * Les trois passes. `apex` fixe la hauteur, donc la durée de vol, et `strongApex` la hauteur
+ * à pleine puissance ; `short` est la distance qui manque à une simple tape ; `points` est
+ * le gain, multiplié si la passe est parfaite.
  *
  * Même parfaite, une passe n'arrive pas pile sur le pied : le receveur doit s'adapter.
- * Les dispersions se règlent avec sa mobilité (`PLAY`) et ses gestes (`TOUCHES`) : une
+ * Les dispersions se règlent avec sa mobilité (`PLAY`) et ses gestes (`TOUCHES`). Bien dosée, une
  * passe parfaite ou bonne est perdue moins d'une fois sur 1 000. Limite, une passe en
  * cloche reste jouable, et la directe est la plus souvent perdue.
  */
-export const PASSES: Record<PassStyle, { apex: number; spread: Spread; points: number }> = {
-  normal: { apex: 2.4, spread: { perfect: 0.64, good: 0.75, poor: 1.1 }, points: 10 },
-  lob: { apex: 3.2, spread: { perfect: 0.6, good: 0.7, poor: 0.88 }, points: 5 },
-  direct: { apex: 1.45, spread: { perfect: 0.3, good: 0.36, poor: 0.9 }, points: 15 },
+export const PASSES: Record<PassStyle, { apex: number; strongApex: number; short: number; spread: Spread; points: number }> = {
+  normal: { apex: 2.4, strongApex: 1.55, short: 1.8, spread: { perfect: 0.64, good: 0.75, poor: 1.1 }, points: 10 },
+  lob: { apex: 3.2, strongApex: 1.9, short: 2.1, spread: { perfect: 0.6, good: 0.7, poor: 0.88 }, points: 5 },
+  direct: { apex: 1.45, strongApex: 1.25, short: 1.2, spread: { perfect: 0.3, good: 0.36, poor: 0.9 }, points: 15 },
 };
+/**
+ * Puissance d'une passe, de 0 à 1 selon la durée de l'appui. Tout se joue autour de `enough` :
+ * - en dessous, la passe tombe trop court, et le receveur sprinte pour la sauver ;
+ * - à cette valeur, elle arrive sur lui, telle que décrite dans `PASSES` ;
+ * - au-dessus, elle est de plus en plus tendue, rapide et dispersée.
+ * Les durées ne suivent pas `GAME_SPEED`, comme celles de `TIMING`.
+ */
+export const PASS_POWER = {
+  /** Un appui plus court est une simple tape : puissance nulle. */
+  tapSeconds: 0.12,
+  /** Durée d'appui pour la pleine puissance. */
+  fullSeconds: 0.7,
+  /** Le bon dosage, marqué d'un trait sur la jauge. */
+  enough: 0.45,
+  /** Part du trajet qui peut manquer, au plus : entre joueurs proches, la passe part quand même vers l'avant. */
+  maxShortShare: 0.6,
+  /** Dispersion ajoutée à pleine puissance, en proportion de celle du timing. */
+  spread: 0.25,
+} as const;
+/**
+ * Super-tir : le joueur se lève le ballon, prend son élan, puis le frappe de toutes ses forces
+ * vers un coéquipier. Le ballon file tout droit, sans retomber, jusqu'à lui. Esquivé ou pris
+ * dans le ventre, il finit au sol : la série est toujours perdue.
+ */
+export const SUPER = {
+  /** Sommet du ballon levé, dont dépend la durée de l'élan. */
+  apex: 1.5,
+  /** Il monte au moins d'autant, même levé de la tête. */
+  minRise: 0.25,
+  strikeHeight: 0.95,
+  /** Au niveau du ventre. */
+  impactHeight: 1.1,
+  /** La même pour toutes les cibles : le ballon file à 12 m/s vers un voisin, à 20 m/s vers un joueur en face. */
+  flightSeconds: 0.4 / GAME_SPEED,
+  /** Il s'écrase contre le mur : un rebond normal le renverrait jusqu'à la poubelle. */
+  wallBounce: 0.25,
+  /** La cible esquive d'elle-même cette part des super-tirs : de combien, et à quel moment avant l'arrivée du ballon. */
+  dodge: { share: 0.35, distance: 0.65, lead: 0.17 },
+  /** Le ballon reste enfoncé dans le ventre ce temps-là, pendant que la cible recule. */
+  digSeconds: 0.2 / GAME_SPEED,
+  knockSpeed: 1.7 * GAME_SPEED,
+  /** Vitesse à laquelle il s'en détache ensuite. */
+  dropSpeed: 0.8 * GAME_SPEED,
+  /** Temps mort ensuite, pour que la cible se relève. */
+  pauseSeconds: 2.2 / GAME_SPEED,
+} as const;
+
 /** Un tir parfait varie un peu, mais entre toujours. */
 export const SHOT_SPREAD: Spread = { perfect: 0.07, good: 0.28, poor: 0.6 };
 export const PERFECT_FACTOR = 2;

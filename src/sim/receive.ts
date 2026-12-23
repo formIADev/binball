@@ -1,6 +1,6 @@
 import { ticksToHeight, positionAfter } from './ballistics';
 import { COMFORT, DT, PLAY, TOUCHES } from './config';
-import type { Ball, Player, Touch, Vec3 } from './types';
+import type { Ball, Player, SpecialTouch, Touch, Vec3 } from './types';
 
 /** Position au sol dans le repère d'un joueur, qui fait face à la poubelle. */
 export interface Offset {
@@ -26,20 +26,25 @@ export function strain(spot: Vec3, touch: Touch, ball: Vec3): number {
   return Math.hypot(offset.side, offset.front - front, ball.y - height) / reach;
 }
 
-/** Avance un joueur d'un tick vers `goal`, avec de l'élan : il accélère, puis freine pour s'arrêter dessus. */
-export function movePlayer({ p, v }: Player, goal: Vec3): void {
+/**
+ * Avance un joueur d'un tick vers `goal`, avec de l'élan : il accélère, puis freine pour
+ * s'arrêter dessus. `hurry` va de 0, sa course normale, à 1, un sprint.
+ */
+export function movePlayer({ p, v }: Player, goal: Vec3, hurry = 0): void {
   const dx = goal.x - p.x;
   const dz = goal.z - p.z;
   const distance = Math.hypot(dx, dz);
   const { front } = toPlayerFrame(p, dx, dz);
   const backward = distance > 0 ? Math.max(0, -front / distance) : 0;
-  const top = PLAY.runSpeed + (PLAY.backSpeed - PLAY.runSpeed) * backward;
-  const speed = Math.min(top, Math.sqrt(2 * PLAY.acceleration * distance), distance / DT);
+  const { sprint } = PLAY;
+  const top = (PLAY.runSpeed + (PLAY.backSpeed - PLAY.runSpeed) * backward) * (1 + (sprint.speed - 1) * hurry);
+  const acceleration = PLAY.acceleration * (1 + (sprint.acceleration - 1) * hurry);
+  const speed = Math.min(top, Math.sqrt(2 * acceleration * distance), distance / DT);
   const ratio = distance > 0 ? speed / distance : 0;
 
   const changeX = dx * ratio - v.x;
   const changeZ = dz * ratio - v.z;
-  const limit = Math.min(1, (PLAY.acceleration * DT) / (Math.hypot(changeX, changeZ) || 1));
+  const limit = Math.min(1, (acceleration * DT) / (Math.hypot(changeX, changeZ) || 1));
   v.x += changeX * limit;
   v.z += changeZ * limit;
   p.x += v.x * DT;
@@ -53,39 +58,55 @@ export interface ReceptionPlan {
   readTicks: number;
   contactTicks: number;
   contactPoint: Vec3;
+  /** Éloignement du ballon au contact. Au-delà de 1, la passe est manquée. */
+  strain: number;
+}
+
+/** Vrai même pour un geste retiré de `SPECIALS.touches` : une tête reprise en retard peut se finir du genou. */
+export const isSpecial = (touch: string): touch is SpecialTouch => touch === 'head' || touch === 'knee' || touch === 'heel';
+
+/** Où envoyer le ballon pour qu'un joueur placé en `spot` le reçoive avec ce geste. */
+export function aimFor(touch: Touch, spot: Vec3): Vec3 {
+  const { front, height } = TOUCHES[touch];
+  const scale = 1 - front / (Math.hypot(spot.x, spot.z) || 1);
+  return { x: spot.x * scale, y: height, z: spot.z * scale };
 }
 
 /**
  * Choisit comment jouer le ballon qui vient d'être frappé. Le receveur joue du pied s'il
  * a le temps de se placer, sinon avec le geste qui atteint le mieux le ballon. Si aucun
- * n'y arrive, il tente quand même sa chance, et la passe sera manquée.
+ * n'y arrive, il tente quand même sa chance, et la passe sera manquée. `aim` est le point
+ * visé par la passe, avant dispersion, et `hurry` son allure pour y aller.
  */
-export function planReception(player: Player, ball: Ball): ReceptionPlan {
-  const readTicks = Math.round(PLAY.readShare * ticksToHeight(ball, PLAY.kickHeight));
-  const attempt = (touch: Touch) => {
-    const contactTicks = ticksToHeight(ball, TOUCHES[touch].height);
-    const contactPoint = positionAfter(ball, contactTicks);
-    const stance = stanceFor(player, touch, contactPoint);
-    const runner: Player = { home: player.home, p: { ...player.p }, v: { ...player.v } };
-    for (let i = 0; i < contactTicks; i++) movePlayer(runner, i < readTicks ? player.home : stance);
-    return { touch, stance, readTicks, contactTicks, contactPoint, strain: strain(runner.p, touch, contactPoint) };
-  };
-
-  const foot = attempt('foot');
+export function planReception(player: Player, ball: Ball, aim: Vec3, hurry: number): ReceptionPlan {
+  const foot = planTouch('foot', player, ball, aim, hurry);
   if (foot.strain <= 1) return foot;
-  const [stretch, thigh] = [attempt('stretch'), attempt('thigh')];
+  const stretch = planTouch('stretch', player, ball, aim, hurry);
+  const thigh = planTouch('thigh', player, ball, aim, hurry);
   return thigh.strain < stretch.strain ? thigh : stretch;
 }
 
-/** Place à prendre pour ce geste : au plus près, sans trop s'éloigner de la sienne. */
-function stanceFor({ home, p }: Player, touch: Touch, ball: Vec3): Vec3 {
+/** Ce que donnerait la réception avec ce geste, en simulant la course du receveur. */
+export function planTouch(touch: Touch, player: Player, ball: Ball, aim: Vec3, hurry: number): ReceptionPlan {
+  const readShare = PLAY.readShare + (PLAY.sprint.readShare - PLAY.readShare) * hurry;
+  const readTicks = Math.round(readShare * ticksToHeight(ball, PLAY.kickHeight));
+  const contactTicks = ticksToHeight(ball, TOUCHES[touch].height);
+  const contactPoint = positionAfter(ball, contactTicks);
+  const stance = stanceFor(player, touch, contactPoint, aim);
+  const runner: Player = { home: player.home, p: { ...player.p }, v: { ...player.v } };
+  for (let i = 0; i < contactTicks; i++) movePlayer(runner, i < readTicks ? player.home : stance, hurry);
+  return { touch, stance, readTicks, contactTicks, contactPoint, strain: strain(runner.p, touch, contactPoint) };
+}
+
+/** Place à prendre pour ce geste : au plus près, sans trop s'éloigner de `aim`, le point visé par la passe. */
+function stanceFor({ p }: Player, touch: Touch, ball: Vec3, aim: Vec3): Vec3 {
   const { front, reach } = TOUCHES[touch];
   const distance = Math.hypot(ball.x, ball.z) || 1;
   const ideal = { x: ball.x * (1 + front / distance), z: ball.z * (1 + front / distance) };
   const gap = Math.hypot(p.x - ideal.x, p.z - ideal.z);
   const slack = Math.min(1, (COMFORT * reach) / (gap || 1));
-  const dx = ideal.x + (p.x - ideal.x) * slack - home.x;
-  const dz = ideal.z + (p.z - ideal.z) * slack - home.z;
+  const dx = ideal.x + (p.x - ideal.x) * slack - aim.x;
+  const dz = ideal.z + (p.z - ideal.z) * slack - aim.z;
   const scale = Math.min(1, PLAY.stepRadius / (Math.hypot(dx, dz) || 1));
-  return { x: home.x + dx * scale, y: 0, z: home.z + dz * scale };
+  return { x: aim.x + dx * scale, y: 0, z: aim.z + dz * scale };
 }

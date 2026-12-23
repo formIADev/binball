@@ -1,16 +1,35 @@
-import { PASSES } from '../sim/config';
+import { passLack } from '../sim/ballistics';
+import { PASS_POWER, PASSES } from '../sim/config';
 import type { GameEvent, GameState, PassStyle, Quality, Touch } from '../sim/types';
 
+/** Jauge de puissance, en pixels CSS. `charging` devient faux une fois la passe relâchée. */
+export interface Gauge {
+  power: number;
+  charging: boolean;
+  /** De quel côté du point (x, y) la placer. */
+  side: 'left' | 'right';
+  x: number;
+  y: number;
+}
+
 export interface Hud {
-  update(state: GameState, best: number, style: PassStyle): void;
+  /** `gauge` vaut null quand aucune passe ne se prépare. */
+  update(state: GameState, best: number, style: PassStyle, gauge: Gauge | null): void;
   announce(event: GameEvent): void;
 }
 
-type Tone = Quality | 'bad' | 'basket';
+type Tone = Quality | 'bad' | 'basket' | 'super';
 
 const QUALITY_LABELS: Record<Quality, string> = { perfect: 'Parfait !', good: 'Bon', poor: 'Limite' };
-/** Précise un geste difficile, qui rend la frappe moins précise. */
-const TOUCH_LABELS: Record<Touch, string> = { foot: '', stretch: ' · jambe tendue', thigh: ' · de la cuisse' };
+/** Précise le geste : difficile, donc moins précis, ou spécial. */
+const TOUCH_LABELS: Record<Touch, string> = {
+  foot: '',
+  stretch: ' · jambe tendue',
+  thigh: ' · de la cuisse',
+  head: ' · de la tête',
+  knee: ' · du genou',
+  heel: ' · talonnade',
+};
 
 export function createHud(root: HTMLElement): Hud {
   root.innerHTML = `
@@ -22,15 +41,20 @@ export function createHud(root: HTMLElement): Hud {
       <span class="note-label">Dans la cagnotte</span>
       <span class="note-value"><b data-pot>0</b> × <b data-multiplier>0</b></span>
     </div>
+    <div class="gauge" data-gauge style="--enough: ${PASS_POWER.enough}" aria-hidden="true" hidden><i data-level></i><b></b></div>
     <p class="feedback" data-feedback role="status"></p>
-    <p class="hint" data-hint></p>
-    <ul class="keys">
-      <li><kbd>←</kbd><kbd>→</kbd> ou souris : viser</li>
-      <li data-pass="normal"><kbd>Espace</kbd> ou clic gauche : passe (+${PASSES.normal.points})</li>
-      <li data-pass="lob"><kbd>↑</kbd> maintenu : en cloche (+${PASSES.lob.points})</li>
-      <li data-pass="direct"><kbd>↓</kbd> maintenu : directe (+${PASSES.direct.points})</li>
-      <li><kbd>Entrée</kbd> ou clic droit : tir</li>
-    </ul>`;
+    <div class="help">
+      <p class="combo" data-combo><kbd data-roll>↓</kbd> ramène le ballon, <kbd data-lift>↑</kbd> le lève <small>(ou un clic droit)</small></p>
+      <p data-hint>Puis maintiens Espace ou le clic gauche jusqu’au trait de la barre, et relâche quand l’anneau se referme</p>
+      <ul class="keys">
+        <li><kbd>←</kbd><kbd>→</kbd> ou souris : viser</li>
+        <li data-pass="normal"><kbd>Espace</kbd> ou clic gauche : passe (+${PASSES.normal.points}), maintenir pour doser</li>
+        <li data-pass="lob"><kbd>↑</kbd> maintenu : en cloche (+${PASSES.lob.points})</li>
+        <li data-pass="direct"><kbd>↓</kbd> maintenu : directe (+${PASSES.direct.points})</li>
+        <li><kbd>Entrée</kbd> ou clic droit : tir</li>
+        <li><kbd>F</kbd> : super-tir sur le joueur visé</li>
+      </ul>
+    </div>`;
 
   const find = (name: string) => root.querySelector<HTMLElement>(`[data-${name}]`)!;
   const score = find('score');
@@ -39,13 +63,23 @@ export function createHud(root: HTMLElement): Hud {
   const pot = find('pot');
   const multiplier = find('multiplier');
   const feedback = find('feedback');
+  const combo = find('combo');
+  const roll = find('roll');
+  const lift = find('lift');
   const hint = find('hint');
+  const gaugeBox = find('gauge');
+  const level = find('level');
   const passes = root.querySelectorAll<HTMLElement>('[data-pass]');
 
   /** Pourquoi le ballon va tomber, connu avant qu'il touche le sol. */
   let dropReason = '';
+  /** La dernière passe était nettement trop faible. */
+  let tooShort = false;
   /** Vrai dès la première frappe réussie : la consigne de timing n'est plus utile. */
   let knowsTiming = false;
+  let shownMultiplier = 0;
+  /** Une passe se charge encore : si le ballon tombe, c'est qu'elle n'a pas été relâchée. */
+  let charging = false;
 
   const write = (element: HTMLElement, text: string) => {
     if (element.textContent !== text) element.textContent = text;
@@ -63,38 +97,64 @@ export function createHud(root: HTMLElement): Hud {
   };
 
   return {
-    update(state, bestScore, style) {
-      for (const item of passes) item.classList.toggle('on', item.dataset.pass === style);
+    update(state, bestScore, style, gauge) {
+      gaugeBox.hidden = gauge === null;
+      charging = gauge?.charging ?? false;
+      if (gauge) {
+        gaugeBox.style.translate = `${gauge.x}px ${gauge.y}px`;
+        gaugeBox.dataset.side = gauge.side;
+        gaugeBox.classList.toggle('full', gauge.power === 1);
+        level.style.clipPath = `inset(${100 * (1 - gauge.power)}% 0 0)`;
+      }
+      const serving = state.phase === 'service';
+      // Au service, ces touches engagent au lieu de choisir la passe.
+      for (const item of passes) item.classList.toggle('on', !serving && item.dataset.pass === style);
       write(score, String(state.score));
       write(best, String(bestScore));
       write(pot, String(state.pot));
       write(multiplier, String(state.multiplier));
-      const showTiming = state.phase === 'rally' && !knowsTiming;
-      hint.hidden = state.phase !== 'service' && !showTiming;
-      write(hint, showTiming ? 'Refais Espace ou un clic quand l’anneau se referme' : 'Passe au coéquipier fléché pour lancer la série');
+      if (state.multiplier > shownMultiplier) replay(note, 'bump');
+      shownMultiplier = state.multiplier;
+
+      const lifting = state.flight?.kind === 'lift';
+      combo.hidden = !serving && !lifting;
+      roll.classList.toggle('done', state.serve !== null || lifting);
+      lift.classList.toggle('done', lifting || (state.serve?.liftTick ?? null) !== null);
+      hint.hidden = knowsTiming || !(serving || state.phase === 'rally');
     },
     announce(event) {
       switch (event.type) {
         case 'kick':
           dropReason = event.kind === 'shot' ? 'tir manqué' : 'trop tard';
-          if (event.quality) {
-            knowsTiming = true;
-            say(QUALITY_LABELS[event.quality] + TOUCH_LABELS[event.touch ?? 'foot'], event.quality);
-            replay(note, 'bump');
-          }
+          tooShort = event.power !== null && passLack(event.power) > 0.25;
+          knowsTiming = true;
+          say(QUALITY_LABELS[event.quality] + TOUCH_LABELS[event.touch], event.quality);
+          break;
+        case 'superCharge':
+          dropReason = 'série perdue';
+          knowsTiming = true;
+          say('Super-tir !', 'super');
+          break;
+        case 'superImpact':
+          say(event.outcome === 'hit' ? 'En plein dans le ventre !' : 'Esquivé !', event.outcome === 'hit' ? 'bad' : 'perfect');
           break;
         case 'miss':
-          dropReason = 'passe hors de portée';
+          dropReason = tooShort ? 'passe trop courte' : 'passe hors de portée';
           break;
         case 'basket':
           say(`Dans la poubelle ! +${event.points}`, 'basket');
           break;
         case 'floor':
-          say(`Au sol : ${dropReason}`, 'bad');
+          say(`Au sol : ${charging ? 'passe relâchée trop tard' : dropReason}`, 'bad');
           if (event.lostPot > 0) replay(note, 'drop');
           break;
+        case 'fumble':
+          say(`Raté : ${charging ? 'passe relâchée trop tard' : 'ballon retombé'}`, 'bad');
+          break;
+        case 'superStrike':
         case 'rim':
         case 'service':
+        case 'lift':
           break;
       }
     },

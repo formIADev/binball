@@ -4,8 +4,8 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { solveLaunch } from '../sim/ballistics';
-import { BALL, BODY, DT, GAME_SPEED, GRAVITY, PASSES, PLAY } from '../sim/config';
+import { passAim, passApex, solveLaunch } from '../sim/ballistics';
+import { BALL, BODY, DT, GAME_SPEED, GRAVITY } from '../sim/config';
 import { judgeTiming, timingOffset } from '../sim/step';
 import type { GameState, PassStyle, Quality, Vec3 } from '../sim/types';
 import { signal } from './palette';
@@ -14,6 +14,7 @@ import type { Stage } from './scene';
 export interface Aim {
   target: number;
   style: PassStyle;
+  power: number;
 }
 
 export interface MarkersView {
@@ -33,6 +34,10 @@ const LEAD_SECONDS = 0.9 / GAME_SPEED;
 const PREVIEW_DOTS = 16;
 const RING_RADIUS = BALL.radius + 0.07;
 
+/** Où le ballon sera frappé : au contact prévu ou, en retard, là où il est retombé. */
+export const strikePoint = ({ tick, flight, ball }: GameState): Vec3 =>
+  flight && tick <= flight.contactTick ? flight.contactPoint : ball.p;
+
 export function buildMarkers({ scene }: Stage): MarkersView {
   const ring = (diameter: number, thickness: number, material: StandardMaterial) => {
     const mesh = CreateTorus('ring', { diameter, thickness, tessellation: 40 }, scene);
@@ -51,9 +56,9 @@ export function buildMarkers({ scene }: Stage): MarkersView {
     dot.material = targetMaterial;
     return dot;
   });
-  /** Trajectoire de la passe préparée, sans dispersion. */
-  const preview = (from: Vec3, to: Vec3, style: PassStyle) => {
-    const { velocity, ticks } = solveLaunch(from, to, PASSES[style].apex);
+  /** Trajectoire de la passe préparée, sans dispersion : elle s'allonge jusqu'au receveur, puis s'aplatit. */
+  const preview = (from: Vec3, home: Vec3, { style, power }: Aim) => {
+    const { velocity, ticks } = solveLaunch(from, passAim(from, home, style, power), passApex(from.y, style, power));
     dots.forEach((dot, i) => {
       const t = ((i + 1) / (PREVIEW_DOTS + 1)) * ticks * DT;
       dot.position.set(from.x + velocity.x * t, from.y + velocity.y * t - (GRAVITY * t * t) / 2, from.z + velocity.z * t);
@@ -82,19 +87,24 @@ export function buildMarkers({ scene }: Stage): MarkersView {
         mesh.position.set(spot.x * scale, y, spot.z * scale);
       };
 
+      const shot = state.phase === 'super' && state.superShot?.outcome === null ? state.superShot : null;
       const playing = state.phase === 'service' || state.phase === 'rally';
-      activeRing.setEnabled(playing);
+      activeRing.setEnabled(playing || (shot?.stance ?? null) !== null);
       place(activeRing, state.active, 0.03);
 
       const aiming = aim !== null && playing;
-      for (const mesh of [targetRing, arrow, ...dots]) mesh.setEnabled(aiming);
-      if (aiming) {
-        const from = state.phase === 'rally' && state.flight ? state.flight.contactPoint : state.ball.p;
-        preview(from, { ...state.players[aim.target]!.home, y: PLAY.kickHeight }, aim.style);
-        place(targetRing, aim.target, 0.03);
-        place(arrow, aim.target, 2.12 + 0.06 * Math.sin(clock * 6));
+      // Pendant l'élan d'un super-tir, on voit encore qui est visé. Ensuite, c'est la cible qui joue.
+      const targeted = aiming ? aim.target : shot && !shot.stance ? shot.target : null;
+      for (const mesh of [targetRing, arrow]) mesh.setEnabled(targeted !== null);
+      if (targeted !== null) {
+        place(targetRing, targeted, 0.03);
+        place(arrow, targeted, 2.12 + 0.06 * Math.sin(clock * 6));
         arrow.rotation.y = clock * 2;
       }
+      // Pas de trajectoire tant que le ballon est au sol : il ne partira pas de là.
+      const from = aiming && state.flight ? strikePoint(state) : undefined;
+      for (const dot of dots) dot.setEnabled(from !== undefined);
+      if (aiming && from) preview(from, state.players[aim.target]!.home, aim);
 
       const flight = state.phase === 'rally' ? state.flight : null;
       const offset = flight ? timingOffset(state, flight) : -Infinity;
@@ -103,7 +113,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
       fixed.setEnabled(visible);
       if (!flight || !visible) return;
 
-      const { x, y, z } = flight.contactPoint;
+      const { x, y, z } = strikePoint(state);
       for (const mesh of [closing, fixed]) mesh.position.set(x, y, z);
       const remaining = Math.max(0, -offset / LEAD_SECONDS);
       closing.scaling.setAll(1 + 3.6 * remaining);

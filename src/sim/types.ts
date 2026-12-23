@@ -14,19 +14,36 @@ export type Quality = 'perfect' | 'good' | 'poor';
  * - `stretch` : ballon trop court ou trop écarté, jambe tendue
  * - `thigh`   : ballon dans le corps, joué de la cuisse en reculant
  */
-export type Touch = 'foot' | 'stretch' | 'thigh';
+export type Touch = 'foot' | 'stretch' | 'thigh' | SpecialTouch;
+/**
+ * Gestes que le receveur tente de temps en temps, quand il est bien placé :
+ * - `head` : de la tête, en sautant
+ * - `knee` : du genou, levé haut devant lui
+ * - `heel` : du talon, dos à la poubelle
+ */
+export type SpecialTouch = 'head' | 'knee' | 'heel';
 
 /**
- * - `service` : le joueur actif tient le ballon et doit faire une passe
- * - `rally`   : le ballon vole vers le joueur actif
+ * - `service` : le ballon est au sol, devant le joueur actif, qui doit le ramener puis le lever
+ * - `rally`   : le ballon vole vers le joueur actif, sur une passe ou parce qu'il vient de le lever
  * - `shot`    : le ballon vole vers la poubelle, personne ne peut le jouer
+ * - `super`   : un super-tir se prépare, vole vers un joueur ou retombe
  * - `pause`   : panier marqué ou ballon tombé, avant le service suivant
  */
-export type Phase = 'service' | 'rally' | 'shot' | 'pause';
+export type Phase = 'service' | 'rally' | 'shot' | 'super' | 'pause';
 
 export type Command =
-  | { playerId: number; kind: 'pass'; target: number; style: PassStyle }
-  | { playerId: number; kind: 'shot' };
+  /** `power` va de 0, passe trop courte, à 1, tendue, rapide et dispersée. Le bon dosage est `PASS_POWER.enough`. */
+  | { playerId: number; kind: 'pass'; target: number; style: PassStyle; power: number }
+  | { playerId: number; kind: 'shot' }
+  /** Frappe de toutes ses forces vers un joueur, et non vers la poubelle. */
+  | { playerId: number; kind: 'super'; target: number }
+  /** L'engagement : ramener le ballon sous la semelle, puis le lever du bout du pied. */
+  | { playerId: number; kind: 'roll' }
+  | { playerId: number; kind: 'lift' };
+
+/** Commande qui frappe le ballon en l'air. */
+export type Strike = Extract<Command, { kind: KickKind | 'super' }>;
 
 export interface Ball {
   p: Vec3;
@@ -48,10 +65,21 @@ export interface Reception {
   stance: Vec3;
   /** Tick où il comprend où tombe le ballon, et se met à bouger. */
   readTick: number;
+  /** Urgence, de 0 à 1 : il sprinte vers une passe trop courte. */
+  hurry: number;
+}
+
+/** Engagement en cours. */
+export interface Serve {
+  /** Tick où la semelle commence à ramener le ballon. */
+  rollTick: number;
+  /** Tick où le ballon quitte le sol, ou null tant que le joueur n'a pas demandé à le lever. */
+  liftTick: number | null;
 }
 
 export interface Flight {
-  kind: KickKind;
+  /** `lift` : le joueur a levé le ballon pour lui-même. */
+  kind: KickKind | 'lift';
   from: number;
   startTick: number;
   /** Tick où le receveur doit toucher le ballon, ou arrivée au rebord pour un tir. */
@@ -64,6 +92,24 @@ export interface Flight {
   points: number;
 }
 
+/** Super-tir en cours : le tireur se lève le ballon, prend son élan, puis frappe. */
+export interface SuperShot {
+  shooter: number;
+  target: number;
+  /** Tick où il frappe. */
+  strikeTick: number;
+  /** Tick où le ballon atteint la cible. */
+  impactTick: number;
+  /** Trajet du ballon au sol, de longueur 1. Nul avant la frappe. */
+  direction: Vec3;
+  /** Où se tient la cible : elle attend le ballon, ou s'en écarte. Null avant la frappe. */
+  stance: Vec3 | null;
+  /** Côté où elle bondira au dernier moment, tiré au sort dès l'élan. Null si elle prend le ballon dans le ventre. */
+  dodge: -1 | 1 | null;
+  /** Null tant que le ballon n'est pas arrivé. */
+  outcome: 'hit' | 'dodged' | null;
+}
+
 export interface GameState {
   tick: number;
   rng: number;
@@ -74,8 +120,12 @@ export interface GameState {
   /** Joueur attendu sur le ballon. Pendant un tir, c'est encore le tireur. */
   active: number;
   flight: Flight | null;
+  /** Null si le ballon attend au sol, ou hors d'un service. */
+  serve: Serve | null;
+  /** Gardé jusqu'au service suivant, le temps que la cible s'en remette. */
+  superShot: SuperShot | null;
   /** Frappe demandée en avance, exécutée au contact. */
-  buffered: { command: Command; quality: Quality } | null;
+  buffered: { command: Strike; quality: Quality } | null;
   /** L'unique essai de cette réception a été consommé. */
   attemptUsed: boolean;
   pot: number;
@@ -85,16 +135,25 @@ export interface GameState {
 
 export type GameEvent =
   | { type: 'service'; playerId: number }
-  /** `quality` et `touch` valent null pour un service, ballon au pied ; `style` et `target` pour un tir. */
+  /** Le ballon quitte le sol. */
+  | { type: 'lift'; playerId: number }
+  /** Le ballon levé est retombé sans être frappé. Rien n'est perdu, l'engagement recommence. */
+  | { type: 'fumble'; playerId: number }
+  /** `style`, `target` et `power` valent null pour un tir. */
   | {
       type: 'kick';
       playerId: number;
       kind: KickKind;
       style: PassStyle | null;
       target: number | null;
-      quality: Quality | null;
-      touch: Touch | null;
+      power: number | null;
+      quality: Quality;
+      touch: Touch;
     }
+  /** Le joueur se lève le ballon avec ce geste, et prend son élan pour un super-tir. */
+  | { type: 'superCharge'; playerId: number; target: number; touch: Touch }
+  | { type: 'superStrike'; playerId: number; target: number }
+  | { type: 'superImpact'; playerId: number; outcome: 'hit' | 'dodged' }
   /** La passe reçue est hors de portée. */
   | { type: 'miss'; playerId: number }
   | { type: 'rim'; speed: number }

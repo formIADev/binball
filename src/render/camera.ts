@@ -1,7 +1,8 @@
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { BIN, PLAY } from '../sim/config';
+import { bodyAxis } from '../sim/collisions';
+import { BIN, DT, PLAY } from '../sim/config';
 import type { GameEvent, GameState, Vec3 } from '../sim/types';
 import type { Stage } from './scene';
 
@@ -34,6 +35,17 @@ const BASKET_SHAKE = 0.7;
 const FLOOR_SHAKE = 0.8;
 /** Élargissement du champ au départ d'une passe directe. */
 const DIRECT_PUNCH = 0.09;
+const SUPER_SHAKE = 1;
+const SUPER_PUNCH = 0.2;
+/** Après un super-tir, la caméra quitte la cible ce temps avant le service suivant. */
+const SUPER_LEAVE_SECONDS = 0.5;
+/** Recul minimal devant un joueur, et marge à ses côtés. */
+const SUPER_DISTANCE = 3.5;
+const SUPER_MARGIN = 0.7;
+/** Demi-largeur visible à un mètre, au format le plus étroit. */
+const HALF_WIDTH = MIN_ASPECT * Math.tan(LANDSCAPE_FOV / 2);
+/** Le même effet pour une passe à pleine puissance. */
+const STRONG_PUNCH = 0.14;
 
 const CENTER: Vec3 = { x: 0, y: PLAY.kickHeight, z: 0 };
 
@@ -60,6 +72,21 @@ function shotFraming(ball: Vec3): Framing {
     position: { x: 0.35 * ball.x, y: 2.7, z: -4.3 },
     target: { x: 0.35 * ball.x, y: 0.55 + 0.35 * (ball.y - BIN.height), z: 0.25 * ball.z },
   };
+}
+
+/**
+ * Plan de super-tir, plus bas et plus serré que le plan de jeu. Le tir est trop rapide pour être
+ * suivi : le tireur et sa cible sont cadrés ensemble dès l'élan, puis la cible seule.
+ */
+function superFraming({ superShot, players }: GameState): Framing | null {
+  if (!superShot) return null;
+  const target = bodyAxis(players[superShot.target]!);
+  const actors = superShot.outcome === null ? [bodyAxis(players[superShot.shooter]!), target] : [target];
+  const x = actors.reduce((sum, actor) => sum + actor.x, 0) / actors.length;
+  const z = actors.reduce((sum, actor) => sum + actor.z, 0) / actors.length;
+  const back = actors.map((actor) => actor.z - Math.max(SUPER_DISTANCE, (Math.abs(actor.x - x) + SUPER_MARGIN) / HALF_WIDTH));
+  // Vers le milieu de la pièce : dans l'axe, un joueur du premier plan boucherait la vue.
+  return { position: { x: 0.35 * x, y: 2.1, z: Math.min(...back) }, target: { x, y: 0.95, z } };
 }
 
 export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElement): CameraRig {
@@ -95,7 +122,14 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
         trauma = Math.max(trauma, strength);
       };
       if (event.type === 'kick' && event.quality === 'perfect') shake(PERFECT_SHAKE);
-      if (event.type === 'kick' && event.style === 'direct') punch = DIRECT_PUNCH;
+      if (event.type === 'kick') {
+        punch = Math.max(punch, event.style === 'direct' ? DIRECT_PUNCH : 0, STRONG_PUNCH * (event.power ?? 0));
+      }
+      if (event.type === 'superStrike') {
+        shake(SUPER_SHAKE);
+        punch = SUPER_PUNCH;
+      }
+      if (event.type === 'superImpact' && event.outcome === 'hit') shake(SUPER_SHAKE);
       if (event.type === 'rim') shake(Math.min(0.7, 0.3 + event.speed / 10));
       if (event.type === 'floor') shake(FLOOR_SHAKE);
       if (event.type === 'basket') {
@@ -111,13 +145,13 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
       punch *= Math.exp(-6 * seconds);
 
       const onBin = state.phase === 'shot' || hold > 0;
+      const leaving = state.phase === 'pause' && (state.resumeTick - state.tick) * DT < SUPER_LEAVE_SECONDS;
+      const blast = leaving ? null : superFraming(state);
       const framing = calm.matches
         ? start
-        : onBin
-          ? shotFraming(ball)
-          : followFraming(ball, state.players[state.active]!.p);
+        : blast ?? (onBin ? shotFraming(ball) : followFraming(ball, state.players[state.active]!.p));
       // Le retour après un tir garde le rythme rapide jusqu'au service suivant.
-      const rate = onBin || state.phase === 'pause' ? SHOT_RATE : FOLLOW_RATE;
+      const rate = onBin || blast || state.phase === 'pause' ? SHOT_RATE : FOLLOW_RATE;
       position.follow(framing.position, rate, seconds);
       target.follow(framing.target, rate, seconds);
 

@@ -27,11 +27,17 @@ export function enteredBin(before: Vec3, after: Vec3): boolean {
 }
 
 /** Replace le ballon hors des obstacles et le fait rebondir. */
-export function resolveCollisions(ball: Ball): Contacts {
+export function resolveCollisions(ball: Ball, wallBounce: number = BALL.wallBounce): Contacts {
   const inside = isInsideBin(ball.p);
   const binSpeed = collideBinShell(ball, inside ? BALL.insideBinBounce : BALL.rimBounce);
-  collideRoom(ball);
+  collideRoom(ball, wallBounce);
   return { floor: collideGround(ball, inside), binSpeed };
+}
+
+/** Axe du corps, au sol : il se tient en retrait de son point de frappe. */
+export function bodyAxis({ p }: Player): Vec3 {
+  const scale = 1 + BODY.offset / (Math.hypot(p.x, p.z) || 1);
+  return { x: p.x * scale, y: 0, z: p.z * scale };
 }
 
 /**
@@ -40,9 +46,9 @@ export function resolveCollisions(ball: Ball): Contacts {
  */
 export function collideBody({ p, v }: Ball, player: Player): void {
   if (p.y > BODY.height) return;
-  const scale = 1 + BODY.offset / (Math.hypot(player.p.x, player.p.z) || 1);
-  const dx = p.x - player.p.x * scale;
-  const dz = p.z - player.p.z * scale;
+  const axis = bodyAxis(player);
+  const dx = p.x - axis.x;
+  const dz = p.z - axis.z;
   const distance = Math.hypot(dx, dz);
   if (distance === 0 || distance > BODY.radius + BALL.radius) return;
   const approach = -(v.x * dx + v.z * dz) / distance;
@@ -64,18 +70,18 @@ function collideGround(ball: Ball, inside: boolean): boolean {
   return !inside;
 }
 
-function collideRoom({ p, v }: Ball): void {
+function collideRoom({ p, v }: Ball, wallBounce: number): void {
   const top = ROOM.height - BALL.radius;
   if (p.y > top) {
     p.y = top;
-    v.y = -Math.abs(v.y) * BALL.wallBounce;
+    v.y = -Math.abs(v.y) * wallBounce;
   }
   for (const [axis, half] of [['x', ROOM.halfX], ['z', ROOM.halfZ]] as const) {
     const limit = half - BALL.radius;
     if (Math.abs(p[axis]) <= limit) continue;
     const side = Math.sign(p[axis]);
     p[axis] = side * limit;
-    v[axis] = -side * Math.abs(v[axis]) * BALL.wallBounce;
+    v[axis] = -side * Math.abs(v[axis]) * wallBounce;
   }
 }
 
