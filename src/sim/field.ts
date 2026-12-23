@@ -38,7 +38,7 @@ const WALL = 8;
 
 /**
  * Le couloir de l'accueil, d'après photos, élargi à 2,80 m pour jouer. À gauche, un mur ferme la
- * pièce juste derrière le comptoir. La poubelle est au milieu du passage.
+ * pièce juste derrière le comptoir, avec un renfoncement d'un mètre. La poubelle est au milieu du passage.
  */
 export const HALLWAY = {
   /** Comptoir à lattes, à gauche. */
@@ -46,12 +46,16 @@ export const HALLWAY = {
   /** Bloc blanc, à gauche au premier plan : une partie haute, puis un bureau plus bas. */
   block: box([-2.05, -1.4], [-1.95, -0.5], 1.09),
   lowDesk: box([-2.05, -1.4], [-7, -1.95], 0.74),
-  /** Meuble bas, à droite au fond. */
-  cabinet: box([1.4, 1.95], [3.75, 5], 0.76),
+  /** Meuble bas, à droite : du mur du fond jusqu'à deux mètres de la table. */
+  cabinet: box([1.4, 1.95], [0.8, 5], 0.76),
   /** Table à plateau de verre, à droite : elle part du couloir et s'allonge vers le mur. */
   table: box([1.4, 3.9], [-2.4, -1.2], 0.75),
   /** Les murs, plus proches que ceux de la salle (`ROOM`). */
-  leftWall: box([-7, -3.1], [-10, 5], WALL),
+  leftWall: box([-7, -3.1], [-10, -0.9], WALL),
+  /** Le renfoncement s'ouvre entre ce pilier et le dernier pan de mur. */
+  pillar: box([-7, -2.75], [-0.9, -0.5], WALL),
+  nookBack: box([-7, -3.75], [-0.5, 3.2], WALL),
+  nookEnd: box([-7, -2.4], [3.2, 5], WALL),
   rightWall: box([4.85, 7], [-10, 5], WALL),
 } as const;
 
@@ -61,10 +65,10 @@ export const HALLWAY = {
  */
 const SPOTS = {
   /** Entre la table et le meuble du fond. */
-  right: { x: 1.45, z: 0.3 },
-  backRight: { x: 0.85, z: 2.4 },
+  right: { x: 1.45, z: -0.18 },
+  backRight: { x: 0.78, z: 2.4 },
   back: { x: 0, z: 2.8 },
-  backLeft: { x: -0.85, z: 2.4 },
+  backLeft: { x: -0.78, z: 2.4 },
   /** Entre le comptoir et le bloc blanc. */
   left: { x: -1.45, z: 0.12 },
   frontLeft: { x: -0.62, z: -1.75 },

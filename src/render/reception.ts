@@ -24,6 +24,17 @@ const CARPET_METERS = 2;
 /** Murs de gauche et de droite. */
 const LEFT = HALLWAY.leftWall.max.x;
 const RIGHT = HALLWAY.rightWall.min.x;
+/** Renfoncement du mur de gauche, un mètre derrière le pilier. */
+const NOOK = {
+  face: HALLWAY.pillar.max.x,
+  back: HALLWAY.nookBack.max.x,
+  start: HALLWAY.pillar.max.z,
+  /** Bouts du mur des placards, un peu tourné vers la caméra. */
+  from: [HALLWAY.nookBack.max.x, 1],
+  to: [-3.3, HALLWAY.nookEnd.min.z],
+  /** Coin où le mur reprend, jusqu'au couloir du fond. */
+  corner: [HALLWAY.nookEnd.max.x, HALLWAY.nookEnd.min.z - 0.05],
+} as const;
 
 const WHITE = '#e6e5e2';
 const GREY = '#b9b7b2';
@@ -65,8 +76,8 @@ export function buildReception({ scene, shadows }: Stage, m: Materials): void {
   block(kit, m);
 
   cabinet(kit, m);
-  shellChair(kit.at([2.75, 0, 4.4], [0, 0.35, 0]), m);
-  pedalBin(kit.at([2.24, 0, 4]), m);
+  shellChair(kit.at([2.4, 0, 2.7], [0, 0.6, 0]), m);
+  pedalBin(kit.at([2.2, 0, 1.55]), m);
   coatStand(kit.at([2.25, 0, 4.65]), m);
   lounge(kit, m);
   table(kit, m);
@@ -102,7 +113,7 @@ function buildWalls(kit: Kit, m: Materials, paints: Paints): void {
   // Grand mur blanc du fond, à droite du couloir
   slab(kit, wall, WHITE, [HALL.right, RIGHT + 0.3], [0, TOP], [halfZ, halfZ + 0.3]);
   slab(kit, wall, WHITE, [RIGHT, RIGHT + 0.3], [0, TOP], [NEAR, halfZ]);
-  slab(kit, wall, WHITE, [LEFT - 0.3, LEFT], [0, TOP], [NEAR, halfZ]);
+  slab(kit, wall, WHITE, [LEFT - 0.3, LEFT], [0, TOP], [NEAR, HALLWAY.pillar.min.z]);
   // Linteau au-dessus de l'entrée du couloir
   slab(kit, wall, WHITE, [HALL.left - 0.4, HALL.right], [HALL.top, TOP], [halfZ, halfZ + 0.3]);
   slab(kit, m.satin, '#f1f1ef', [HALL.right, RIGHT], [0, 0.09], [halfZ - 0.02, halfZ], 0.006);
@@ -114,7 +125,7 @@ function buildCeilings(kit: Kit, m: Materials, { wall, strip }: Paints): void {
   const { left, right, soffit, slats, tiles } = CEILING;
 
   // À gauche : faux plafond blanc et ses spots. Sa tranche descend le long des lames.
-  slab(kit, wall, '#efeeea', [LEFT, left], [soffit, TOP], [NEAR, halfZ]);
+  slab(kit, wall, '#efeeea', [NOOK.back, left], [soffit, TOP], [NEAR, halfZ]);
   for (const [x, z] of [[-2.1, -0.6], [-2.1, 0.9], [-2.1, 2.4], [-2.75, 0.2], [-2.75, 1.7]] as const) {
     kit.turned(m.satin, '#ffffff', [[0.05, soffit - 0.006], [0.066, soffit - 0.006], [0.066, soffit]], [x, 0, z], 20);
     kit.turned(strip, '#ffffff', [[0, soffit - 0.004], [0.05, soffit - 0.004]], [x, 0, z], 20);
@@ -180,14 +191,15 @@ function buildHall(kit: Kit, m: Materials, paints: Paints): void {
 function nook(kit: Kit, m: Materials, paints: Paints): void {
   const { wall, cove } = paints;
   // Pilier blanc et sa gorge verticale, au premier plan
-  slab(kit, wall, WHITE, [LEFT, -2.75], [0, TOP], [-0.9, -0.5]);
-  slab(kit, cove, '#ffffff', [-2.83, -2.75], [0.95, CEILING.soffit], [-0.93, -0.9]);
+  slab(kit, wall, WHITE, [NOOK.back - 0.3, NOOK.face], [0, TOP], [HALLWAY.pillar.min.z, NOOK.start]);
+  slab(kit, cove, '#ffffff', [NOOK.face - 0.08, NOOK.face], [0.95, CEILING.soffit], [-0.93, -0.9]);
   slab(kit, cove, '#ffffff', [LEFT, LEFT + 0.02], [0.95, CEILING.soffit], [-4.5, -0.94]);
 
-  // Mur des placards, en biais
-  const back = slantedWall(kit, paints, WHITE, [LEFT, 1.9], [-2.1, 3.7], TOP);
+  // Le renfoncement : son côté, puis le mur des placards, en biais
+  slab(kit, wall, WHITE, [NOOK.back - 0.3, NOOK.back], [0, TOP], [NOOK.start, NOOK.from[1] + 0.05]);
+  const back = slantedWall(kit, paints, WHITE, NOOK.from, NOOK.to, TOP);
   for (let i = 0; i < 3; i++) {
-    const x = 0.12 + 0.6 * (i + 0.5);
+    const x = 0.3 + 0.6 * (i + 0.5);
     back.box(m.satin, GREY, [0.59, 1.15, 0.3], [x, 2.27, -0.15], 0.006);
     back.add(CreateIcoSphere('knob', { radius: 0.018, subdivisions: 2, flat: false }, kit.scene), m.metal, '#e4e4e4', [x + (i === 1 ? -0.23 : 0.23), 1.98, -0.31]);
   }
@@ -201,9 +213,10 @@ function nook(kit: Kit, m: Materials, paints: Paints): void {
   back.tube(m.metal, '#8b8d92', [[1.75, 0.76, -0.2], [1.55, 1.05, -0.2], [1.85, 1.24, -0.25]], 0.011);
   back.box(m.metal, '#8b8d92', [0.17, 0.05, 0.09], [1.89, 1.21, -0.25], 0.02, [0, 0, -0.4]);
 
-  // Pan de mur blanc en biais, du pilier des placards jusqu'au couloir
-  slantedWall(kit, paints, WHITE, [-2.1, 3.7], [HALL.left, ROOM.halfZ - 0.1], TOP);
-  chair(kit.at([-2.5, 0, 1.55], [0, 2.4, 0]), m, '#55595a');
+  // Le retour, face à la caméra, puis le pan de mur blanc en biais jusqu'au couloir
+  slantedWall(kit, paints, '#d9d7d2', NOOK.to, NOOK.corner, TOP);
+  slantedWall(kit, paints, WHITE, NOOK.corner, [HALL.left, ROOM.halfZ - 0.1], TOP);
+  chair(kit.at([-2.75, 0, 1.75], [0, 2.4, 0]), m, '#55595a');
 }
 
 /** Comptoir : bandeau blanc en débord, lattes de bois et lumière chaude entre les deux. */
@@ -322,13 +335,13 @@ function cabinet(kit: Kit, m: Materials): void {
   const { x, z, top } = spans(HALLWAY.cabinet);
   slab(kit, m.satin, '#a9a9a8', [x[0] + 0.03, x[1] - 0.02], [0, top - 0.03], [z[0] + 0.02, z[1]], 0.006);
   slab(kit, m.satin, '#eeedea', x, [top - 0.03, top], z, 0.006);
-  const count = 3;
+  const count = 6;
   for (let i = 1; i < count; i++) {
     const at = z[0] + ((z[1] - z[0]) * i) / count;
     slab(kit, m.satin, '#77777a', [x[0] + 0.026, x[0] + 0.032], [0.03, top - 0.05], [at - 0.004, at + 0.004], 0.001);
   }
-  for (let i = 0; i < 7; i++) slab(kit, m.matte, i % 2 ? '#e9e6dd' : '#33383a', [x[0] + 0.28, x[0] + 0.5], [top + i * 0.018, top + 0.016 + i * 0.018], [z[0] + 0.12, z[0] + 0.42], 0.002);
-  const bag = kit.at([x[0] + 0.26, top, z[0] + 0.72], [0, 0.4, 0]);
+  for (let i = 0; i < 7; i++) slab(kit, m.matte, i % 2 ? '#e9e6dd' : '#33383a', [x[0] + 0.28, x[0] + 0.5], [top + i * 0.018, top + 0.016 + i * 0.018], [z[1] - 1.3, z[1] - 1], 0.002);
+  const bag = kit.at([x[0] + 0.26, top, z[1] - 0.65], [0, 0.4, 0]);
   bag.box(m.fabric, '#d6cdb8', [0.4, 0.3, 0.2], [0, 0.15, 0], 0.07);
   bag.box(m.fabric, '#c9bfa8', [0.36, 0.14, 0.04], [0, 0.2, -0.1], 0.02);
   for (const side of [-0.06, 0.06]) bag.tube(m.fabric, '#c4b79a', [[-0.12, 0.28, side], [-0.08, 0.42, side], [0.08, 0.42, side], [0.12, 0.28, side]], 0.012);
