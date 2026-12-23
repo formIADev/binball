@@ -59,12 +59,9 @@ describe.each(FIELD_CASES)('tir manqué %s, à %i joueurs', (_name, count, field
 
       const chaser = state.players[state.active]!;
       const from = { ...chaser.p };
-      let outside = !inside(chaser, field);
       const { contactTick, contactPoint } = state.flight!;
       advance(state, () => {
-        const now = !inside(chaser, field);
-        if (outside) expect(now).toBe(true);
-        outside = now;
+        expect(inside(chaser, field)).toBe(false);
         return state.phase === 'pause' || state.tick === contactTick;
       });
       // Tombé net après avoir effleuré le rebord.

@@ -1,10 +1,10 @@
 import { integrate, passAim, passApex, passExcess, passLack, solveLaunch } from './ballistics';
-import { chaseStep, foresee, planChase, reactionTicks, readTickOf } from './chase';
-import { blockPlayer, collideBody, enteredBin, resolveCollisions } from './collisions';
+import { foresee, planChase, reactionTicks, readTickOf } from './chase';
+import { collideBody, enteredBin, resolveCollisions } from './collisions';
 import { BALL, BIN, BODY, CHASE, DIFFICULTY, DT, FLUB, PASSES, PASS_POWER, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SERVICE, SHOT_SPREAD, SPECIALS, SUPER, TICK_RATE, TIMING, TOUCHES } from './config';
 import { OPEN_FIELD, type Field } from './field';
 import { awayFromBin, clamp, flatDistance } from './math';
-import { aimFor, isSpecial, movePlayer, planReception, planTouch, strain, type ReceptionPlan } from './receive';
+import { aimFor, isSpecial, planReception, planTouch, playableSpot, strain, walkPlayer, type ReceptionPlan } from './receive';
 import { nextRandom, randomInDisc } from './rng';
 import { addPlayer, isAlone, nearestPlayer, playerAt, standAt, suspendRally } from './roster';
 import { advanceSuper, chargeSuper, moveSuperBall } from './superShot';
@@ -65,12 +65,8 @@ export function step(state: GameState, commands: readonly Command[]): GameEvent[
   if (state.phase === 'super') advanceSuper(state, events);
   if (state.phase !== 'service') moveBall(state, events);
   state.players.forEach((player, id) => {
-    if (!player) return;
-    const goal = goalOf(state, player, id);
-    if (isChasing(state, id)) chaseStep(player, goal, state.obstacles);
-    else movePlayer(player, goal, hurryOf(state, player, id));
+    if (player) walkPlayer(player, goalOf(state, player, id), hurryOf(state, player, id), state.obstacles);
   });
-  if (state.superShot) blockPlayer(playerAt(state, state.superShot.target), state.obstacles);
   chase(state, events);
   state.tick++;
 
@@ -193,6 +189,11 @@ function kick(state: GameState, incoming: Flight, command: Strike, quality: Qual
   const level = DIFFICULTY[state.difficulty];
   const radius = level.spread * spreads[quality] * (1 + PASS_POWER.spread * excess);
   const spread = randomInDisc(state, radius * TOUCHES[touch].spread);
+  if (target !== null) {
+    const { x, z } = playableSpot(playerAt(state, target), { x: ideal.x + spread.x, z: ideal.z + spread.z }, state.obstacles);
+    spread.x = x - ideal.x;
+    spread.z = z - ideal.z;
+  }
   const from = state.ball.p;
   const launch = (to: Vec3) => {
     const aim: Vec3 = { x: to.x + spread.x, y: to.y, z: to.z + spread.z };
@@ -210,11 +211,11 @@ function kick(state: GameState, incoming: Flight, command: Strike, quality: Qual
   let plan: ReceptionPlan | null = null;
   if (target !== null) {
     const receiver = playerAt(state, target);
-    plan = planReception(receiver, state.ball, ideal, hurry);
+    plan = planReception(receiver, state.ball, ideal, hurry, state.obstacles);
     const special = drawSpecial(state, apex);
     if (special && plan.touch === 'foot' && hurry <= SPECIALS.maxHurry) {
       const tailored = launch(aimFor(special, ideal)).velocity;
-      const flourish = planTouch(special, receiver, { p: from, v: tailored }, ideal, hurry);
+      const flourish = planTouch(special, receiver, { p: from, v: tailored }, ideal, hurry, state.obstacles);
       // Un geste incertain ou trop précipité ne vaut pas une frappe du pied.
       if (flourish.strain <= 1 && flourish.contactTicks * DT >= SPECIALS.minFlight) {
         state.ball.v = tailored;
@@ -304,9 +305,6 @@ function chase(state: GameState, events: GameEvent[]): void {
   state.active = chaser;
   events.push({ type: 'loose', playerId: chaser, cause });
 }
-
-const isChasing = ({ phase, flight, active }: GameState, id: number): boolean =>
-  phase === 'rally' && flight?.kind === 'loose' && id === active;
 
 /** Geste spécial tenté par le prochain receveur s'il est bien placé, ou null. `apex` : la passe doit retomber dessus. */
 function drawSpecial(state: GameState, apex: number): SpecialTouch | null {

@@ -11,6 +11,7 @@ import parquetArm from '../assets/textures/parquet-arm.webp';
 import parquetPhoto from '../assets/textures/parquet-color.webp';
 import parquetNormal from '../assets/textures/parquet-normal.webp';
 import { ROOM } from '../sim/config';
+import { ROOM_FURNITURE, type Obstacle } from '../sim/field';
 import { buildCity } from './city';
 import {
   chair, desk, filingCabinet, floorLamp, globe, neonSign, plant, poster, shelf, sideboard, waterCooler, whiteboard,
@@ -19,7 +20,7 @@ import {
 import { surface } from './palette';
 import { ATMOSPHERE, REALISTIC } from './realism';
 import type { Stage } from './scene';
-import { createKit, type Kit } from './shapes';
+import { createKit, type Kit, type Triple } from './shapes';
 import { dressWithPhotos, painted, PARQUET_METERS, parquetColor, parquetGloss, parquetHeight, relief, rug, tile } from './textures';
 
 /** Sol prolongé vers la caméra : le mur proche existe dans la simulation, mais n'est pas affiché. */
@@ -39,37 +40,43 @@ const PARQUET_ROUGHNESS = 3.4;
 
 const TRIM = '#6b4a38';
 
-/** Un bureau le soir, après le départ des autres. Le mobilier longe les murs, hors de la zone de jeu. */
+/** Où poser un meuble de `ROOM_FURNITURE`. */
+const spot = ({ min, max }: Obstacle): Triple => [(min.x + max.x) / 2, 0, (min.z + max.z) / 2];
+
+/**
+ * Un bureau le soir, après le départ des autres. Le mobilier longe les murs, hors de la zone de jeu. Ce qui
+ * est posé au sol vient de `ROOM_FURNITURE`, que la simulation utilise aussi.
+ */
 export function buildRoom({ scene, shadows }: Stage, m: Materials): void {
   const { halfX, halfZ } = ROOM;
   const { kit, finish } = createKit(scene);
   const quarter = Math.PI / 2;
+  const furniture = ROOM_FURNITURE;
 
   buildShell(kit, m);
   buildCity(scene);
 
   // Mur du fond, sous la fenêtre
-  for (const [x, screen, accent] of [[-3.55, 0, '#5b6aa5'], [-1.7, 1, '#a5566a']] as const) {
-    desk(kit.at([x, 0, halfZ - 0.42]), m, { screen, accent, seed: 30 + screen, lamp: screen === 0 });
-    chair(kit.at([x - 0.15, 0, halfZ - 0.98], [0, 0.25 - screen * 0.6, 0]), m, screen ? '#6d5a94' : '#46548a');
-  }
+  desk(kit.at(spot(furniture.backLeftDesk)), m, { screen: 0, accent: '#5b6aa5', seed: 30, lamp: true });
+  chair(kit.at(spot(furniture.backLeftChair), [0, 0.25, 0]), m, '#46548a');
+  desk(kit.at(spot(furniture.backDesk)), m, { screen: 1, accent: '#a5566a', seed: 31 });
+  chair(kit.at(spot(furniture.backChair), [0, -0.35, 0]), m, '#6d5a94');
   globe(kit.at([-3.3, 2.62, halfZ - 0.55]), m, 0.15, WALL_HEIGHT - 2.62);
   globe(kit.at([-1.95, 2.78, halfZ - 0.55]), m, 0.11, WALL_HEIGHT - 2.78);
 
   // Mur du fond, à droite
   whiteboard(kit.at([2, 2.05, halfZ]), m);
-  sideboard(kit.at([2, 0, halfZ - 0.24]), m);
-  waterCooler(kit.at([3.3, 0, halfZ - 0.22]), m);
-  filingCabinet(kit.at([4.05, 0, halfZ - 0.26]), m);
+  sideboard(kit.at(spot(furniture.sideboard)), m);
+  waterCooler(kit.at(spot(furniture.waterCooler)), m);
+  filingCabinet(kit.at(spot(furniture.filingCabinet)), m);
   neonSign(kit.at([4.05, 2.35, halfZ - 0.05]), m);
-  floorLamp(kit.at([4.95, 0, halfZ - 0.55]), m);
+  floorLamp(kit.at(spot(furniture.floorLamp)), m);
 
-  // Murs latéraux : le bureau est reculé, un joueur peut s'approcher du mur à hauteur de z = 1.
-  for (const [side, screen, accent] of [[-1, 2, '#5b7f6b'], [1, 3, '#7a5aa8']] as const) {
-    const facing = kit.at([side * halfX, 0, 2.55], [0, side * quarter, 0]);
-    desk(facing.at([0, 0, -0.42]), m, { screen, accent, seed: 50 + screen, lamp: side > 0 });
-    chair(facing.at([0.1, 0, -0.9], [0, side * 0.3, 0]), m, side < 0 ? '#4c7566' : '#6d5a94');
-  }
+  // Murs latéraux
+  desk(kit.at(spot(furniture.leftDesk), [0, -quarter, 0]), m, { screen: 2, accent: '#5b7f6b', seed: 52 });
+  chair(kit.at(spot(furniture.leftChair), [0, -quarter - 0.3, 0]), m, '#4c7566');
+  desk(kit.at(spot(furniture.rightDesk), [0, quarter, 0]), m, { screen: 3, accent: '#7a5aa8', seed: 53, lamp: true });
+  chair(kit.at(spot(furniture.rightChair), [0, quarter + 0.3, 0]), m, '#6d5a94');
   const leftWall = kit.at([-halfX, 0, 0], [0, -quarter, 0]);
   poster(leftWall.at([2.2, 1.9, -0.02]), m, 0, 1);
   poster(leftWall.at([3.1, 1.9, -0.02]), m, 1, 1);
@@ -78,10 +85,9 @@ export function buildRoom({ scene, shadows }: Stage, m: Materials): void {
   shelf(rightWall.at([-2.55, 2.1, -0.13]), m, 5, 1.5);
   poster(rightWall.at([-0.7, 1.9, -0.02]), m, 2, 1);
 
-  plant(kit.at([-4.95, 0, 4.4]), m, 2, 1.15);
-  plant(kit.at([-4.85, 0, -1.9]), m, 4, 1.35);
-  // Plus près de z = 0, un receveur la traverserait : à 6 joueurs, l'un d'eux se tient juste devant ce mur.
-  plant(kit.at([4.95, 0, -1.9]), m, 6, 1.25);
+  plant(kit.at(spot(furniture.backPlant)), m, 2, 1.15);
+  plant(kit.at(spot(furniture.leftPlant)), m, 4, 1.35);
+  plant(kit.at(spot(furniture.rightPlant)), m, 6, 1.25);
 
   const lights = [m.bulb, m.shade, m.neon, m.screens];
   for (const mesh of finish()) {

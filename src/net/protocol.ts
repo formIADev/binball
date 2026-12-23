@@ -5,7 +5,7 @@ import type { Ball, Command, GameEvent, GameState, PassStyle, Player, Quality, R
  * À augmenter dès qu'un message ou une règle de `src/sim/` change : l'invité prévoit la suite avec sa propre
  * simulation, qui doit être celle du créateur. `hello` et `refused` gardent toujours la même forme.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Réglages communs. Le nombre de joueurs dépend de qui arrive. */
 export type OnlineSettings = Omit<GameSettings, 'players'>;

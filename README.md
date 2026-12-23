@@ -126,7 +126,7 @@ Tout le monde doit ouvrir la même version du jeu :
 
 - `src/sim/` : règles et physique, en TypeScript pur, sans Babylon ni DOM. `step(state, commands)` avance d'un tick (120 par seconde). L'état est sérialisable et une partie est rejouable à partir de sa graine : c'est la base du jeu en ligne.
 - `src/sim/config.ts` : tous les réglages de gameplay.
-- `src/sim/field.ts` : le terrain de chaque lieu, c'est-à-dire les places des joueurs autour de la poubelle et les meubles sur lesquels rebondit un ballon manqué ou perdu.
+- `src/sim/field.ts` : le terrain de chaque lieu, c'est-à-dire les places des joueurs autour de la poubelle, et les meubles et les murs. Ils arrêtent les joueurs, et un ballon manqué ou perdu rebondit dessus. Le décor place ses meubles d'après ce fichier : déplace-les là. Une passe ne tombe jamais là où un meuble empêche le receveur de se tenir.
 - `src/sim/roster.ts` : arrivées et départs en cours de partie. `players` a une case par place, vide s'il n'y a personne ; `active` désigne toujours un joueur présent.
 - `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`.
 - `src/sim/math.ts` : petits calculs partagés avec l'affichage (distance au sol, bornes, adoucissement).

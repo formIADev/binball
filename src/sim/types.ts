@@ -135,7 +135,7 @@ export interface GameState {
   ball: Ball;
   /** Un joueur par place, ou null si elle est libre. */
   players: (Player | null)[];
-  /** Meubles sur lesquels rebondit un ballon manqué ou perdu. */
+  /** Meubles et murs : ils arrêtent les joueurs, et un ballon manqué ou perdu rebondit dessus. */
   obstacles: readonly Obstacle[];
   /** Joueur attendu sur le ballon, toujours présent. Pendant un tir, c'est encore le tireur, sauf s'il est parti. */
   active: number;
