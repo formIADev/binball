@@ -69,8 +69,8 @@ export const OPEN_FIELD: Field = {
 const WALL = 8;
 
 /**
- * Le couloir, d'après photos, élargi à 2,80 m pour jouer. À gauche, un mur ferme la
- * pièce juste derrière le comptoir, avec un renfoncement d'un mètre. La poubelle est au milieu du passage.
+ * Le couloir, d'après photos, élargi à 2,80 m pour jouer. À gauche, le mur longe le dos du bloc blanc et de
+ * son bureau, puis s'ouvre sur un renfoncement, derrière le comptoir. La poubelle est au milieu du passage.
  */
 export const HALLWAY = {
   /** Comptoir à lattes, à gauche. */
@@ -83,9 +83,8 @@ export const HALLWAY = {
   /** Table à plateau de verre, à droite : elle part du couloir et s'allonge vers le mur. */
   table: box([1.4, 3.9], [-2.4, -1.2], 0.75),
   /** Les murs, plus proches que ceux de la salle (`ROOM`). */
-  leftWall: box([-7, -3.1], [-10, -0.9], WALL),
-  /** Le renfoncement s'ouvre entre ce pilier et le dernier pan de mur. */
-  pillar: box([-7, -2.75], [-0.9, -0.5], WALL),
+  leftWall: box([-7, -2.05], [-10, -0.5], WALL),
+  /** Le renfoncement s'ouvre entre ce mur et le dernier pan. */
   nookBack: box([-7, -3.75], [-0.5, 3.2], WALL),
   nookEnd: box([-7, -2.4], [3.2, 5], WALL),
   rightWall: box([4.85, 7], [-10, 5], WALL),
@@ -93,8 +92,8 @@ export const HALLWAY = {
 
 /**
  * Places dans le couloir : un joueur de chaque côté, dans les passages entre les meubles, un ou deux
- * au fond et jusqu'à deux devant. Seul devant, un joueur se tient au milieu. À deux, ils sont plus serrés
- * que ceux du fond, pour ne pas cacher les autres.
+ * au fond et jusqu'à deux devant. À deux devant, ils sont plus serrés que ceux du fond, pour ne pas cacher
+ * les autres.
  */
 const SPOTS = {
   /** Entre la table et le meuble du fond. */
@@ -103,8 +102,9 @@ const SPOTS = {
   back: { x: 0, z: 2.8 },
   backLeft: { x: -0.78, z: 2.4 },
   /** Entre le comptoir et le bloc blanc. */
-  left: { x: -1.15, z: 0.12 },
-  front: { x: 0, z: -1.75 },
+  left: { x: -0.85, z: 0.12 },
+  /** Seul devant. De dos, il cacherait la poubelle plus à gauche, et le ballon du joueur de droite plus à droite. */
+  front: { x: 0.4, z: -1.75 },
   frontLeft: { x: -0.62, z: -1.75 },
   frontRight: { x: 0.62, z: -1.75 },
 } as const satisfies Record<string, Place>;

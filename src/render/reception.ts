@@ -31,11 +31,10 @@ const CARPET_TINT = '#d6cbbd';
 /** Murs de gauche et de droite. */
 const LEFT = HALLWAY.leftWall.max.x;
 const RIGHT = HALLWAY.rightWall.min.x;
-/** Renfoncement du mur de gauche, un mètre derrière le pilier. */
+/** Renfoncement du mur de gauche, après le bloc blanc. */
 const NOOK = {
-  face: HALLWAY.pillar.max.x,
   back: HALLWAY.nookBack.max.x,
-  start: HALLWAY.pillar.max.z,
+  start: HALLWAY.leftWall.max.z,
   /** Bouts du mur des placards, un peu tourné vers la caméra. */
   from: [HALLWAY.nookBack.max.x, 1],
   to: [-3.3, HALLWAY.nookEnd.min.z],
@@ -121,7 +120,8 @@ function buildWalls(kit: Kit, m: Materials, paints: Paints): void {
   // Grand mur blanc du fond, à droite du couloir
   slab(kit, wall, WHITE, [HALL.right, RIGHT + 0.3], [0, TOP], [halfZ, halfZ + 0.3]);
   slab(kit, wall, WHITE, [RIGHT, RIGHT + 0.3], [0, TOP], [NEAR, halfZ]);
-  slab(kit, wall, WHITE, [LEFT - 0.3, LEFT], [0, TOP], [NEAR, HALLWAY.pillar.min.z]);
+  // Plein jusqu'au fond du renfoncement, dont il fait aussi le côté.
+  slab(kit, wall, WHITE, [NOOK.back - 0.3, LEFT], [0, TOP], [NEAR, NOOK.start]);
   // Linteau au-dessus de l'entrée du couloir
   slab(kit, wall, WHITE, [HALL.left - 0.4, HALL.right], [HALL.top, TOP], [halfZ, halfZ + 0.3]);
   slab(kit, m.satin, '#f1f1ef', [HALL.right, RIGHT], [0, 0.09], [halfZ - 0.02, halfZ], 0.006);
@@ -134,7 +134,7 @@ function buildCeilings(kit: Kit, m: Materials, { wall, strip }: Paints): void {
 
   // À gauche : faux plafond blanc et ses spots. Sa tranche descend le long des lames.
   slab(kit, wall, '#efeeea', [NOOK.back, left], [soffit, TOP], [NEAR, halfZ]);
-  for (const [x, z] of [[-2.1, -0.6], [-2.1, 0.9], [-2.1, 2.4], [-2.75, 0.2], [-2.75, 1.7]] as const) {
+  for (const [x, z] of [[-1.87, -0.6], [-2.1, 0.9], [-2.1, 2.4], [-2.75, 0.2], [-2.75, 1.7]] as const) {
     kit.turned(m.satin, '#ffffff', [[0.05, soffit - 0.006], [0.066, soffit - 0.006], [0.066, soffit]], [x, 0, z], 20);
     kit.turned(strip, '#ffffff', [[0, soffit - 0.004], [0.05, soffit - 0.004]], [x, 0, z], 20);
   }
@@ -195,15 +195,12 @@ function buildHall(kit: Kit, m: Materials, paints: Paints): void {
   for (const x of [-0.045, 0.045]) door.box(strip, '#ffffff', [0.03, 0.07, 0.006], [x, 2.36, -0.074], 0.003, [0, 0, -0.35]);
 }
 
-/** Derrière le comptoir : gorge lumineuse, pilier, placards gris et plan de travail. */
+/** Le mur lumineux de gauche et, derrière le comptoir, le renfoncement : placards gris et plan de travail. */
 function nook(kit: Kit, m: Materials, paints: Paints): void {
   const { wall, cove } = paints;
-  // Pilier blanc et sa gorge verticale, au premier plan
-  slab(kit, wall, WHITE, [NOOK.back - 0.3, NOOK.face], [0, TOP], [HALLWAY.pillar.min.z, NOOK.start]);
-  slab(kit, cove, '#ffffff', [NOOK.face - 0.08, NOOK.face], [0.95, CEILING.soffit], [-0.93, -0.9]);
-  slab(kit, cove, '#ffffff', [LEFT, LEFT + 0.02], [0.95, CEILING.soffit], [-4.5, -0.94]);
+  slab(kit, cove, '#ffffff', [LEFT, LEFT + 0.02], [0.95, CEILING.soffit], [-7, -0.94]);
 
-  // Le renfoncement : son côté, puis le mur des placards, en biais
+  // Le renfoncement : son fond, puis le mur des placards, en biais
   slab(kit, wall, WHITE, [NOOK.back - 0.3, NOOK.back], [0, TOP], [NOOK.start, NOOK.from[1] + 0.05]);
   const back = slantedWall(kit, paints, WHITE, NOOK.from, NOOK.to, TOP);
   for (let i = 0; i < 3; i++) {

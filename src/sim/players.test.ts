@@ -25,8 +25,8 @@ describe.each(FIELD_CASES)('%s, à %i joueurs', (_name, count, field) => {
     expect(players).toHaveLength(count);
     for (const { home } of players.map((player) => player!)) {
       if (field === OPEN_FIELD) expect(Math.hypot(home.x, home.z)).toBeCloseTo(PLAY.circleRadius);
-      // Seul devant dans le couloir, un joueur est au milieu : voir `SPOTS`.
-      if (home.z < -1 && !(field === HALLWAY_FIELD && count < 6)) expect(Math.abs(home.x)).toBeGreaterThan(0.6);
+      // Seul devant dans le couloir, un joueur est plus près du milieu : voir `SPOTS`.
+      if (home.z < -1) expect(Math.abs(home.x)).toBeGreaterThan(field === HALLWAY_FIELD && count < 6 ? 0.35 : 0.6);
       // Ni dans un meuble, ni collé contre lui.
       for (const obstacle of field.obstacles) {
         expect(gapTo(home, obstacle)).toBeGreaterThan(0.3);
