@@ -1,3 +1,5 @@
+import '@fontsource/lilita-one/latin-400.css';
+import { DEFAULT_SETTINGS, MAX_PLAYERS } from './game/settings';
 import { createLocalController } from './input/localController';
 import { buildBall } from './render/ball';
 import { buildBin } from './render/bin';
@@ -6,15 +8,16 @@ import { buildCharacters } from './render/characters';
 import { createEffects } from './render/effects';
 import { buildFire } from './render/fire';
 import { buildMarkers, strikePoint } from './render/markers';
-import { buildRoom } from './render/room';
 import { createStage } from './render/scene';
 import { shotTimeScale } from './render/slowMotion';
 import { ballStretch } from './render/superShot';
-import { BODY, DT, PLAY, PLAYER_COUNT } from './sim/config';
+import { createVenues } from './render/venues';
+import { BODY, DT, PLAY } from './sim/config';
 import { createGame, step } from './sim/step';
 import type { GameEvent, Vec3 } from './sim/types';
 import './style.css';
 import { createHud, type Gauge } from './ui/hud';
+import { createMenu } from './ui/menu';
 import { createSpeedLines } from './ui/speedLines';
 
 const BEST_KEY = 'binball.best';
@@ -26,21 +29,26 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const overlay = document.querySelector<HTMLElement>('#hud')!;
 const stage = createStage(canvas);
 const rig = createCameraRig(stage, canvas);
-buildRoom(stage);
 const bin = buildBin(stage);
 const ball = buildBall(stage);
-const characters = await buildCharacters(stage, PLAYER_COUNT).catch((error: unknown) => {
+const characters = await buildCharacters(stage, MAX_PLAYERS).catch((error: unknown) => {
   overlay.textContent = 'Impossible de charger les personnages. Recharge la page pour réessayer.';
   throw error;
 });
 const markers = buildMarkers(stage);
 const fire = buildFire(stage);
+const effects = createEffects(stage);
+const venues = createVenues(stage, bin, effects);
 // Attend aussi la compilation des shaders : le jeu ne démarre pas sur des saccades.
-const effects = await createEffects(stage);
+await venues.show(DEFAULT_SETTINGS.venue);
 const hud = createHud(overlay);
 const speedLines = createSpeedLines(overlay);
 
-const state = createGame(Date.now());
+let state = createGame(Date.now());
+let speed = DEFAULT_SETTINGS.speed;
+let foreshortening = 0.01;
+/** `intro` : aucune partie lancée, les joueurs attendent derrière le menu. */
+let mode: 'intro' | 'playing' | 'paused' = 'intro';
 let best = Number(localStorage.getItem(BEST_KEY)) || 0;
 
 const controller = createLocalController(canvas, (id) => {
@@ -79,8 +87,8 @@ function react(event: GameEvent): void {
 }
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const timeScale = () => (reducedMotion.matches ? 1 : shotTimeScale(state));
-/** Durée réelle d'un tick. Le ralenti étire les ticks, la simulation n'en sait rien. */
+const timeScale = () => speed * (reducedMotion.matches ? 1 : shotTimeScale(state));
+/** Durée réelle d'un tick. La vitesse du jeu et le ralenti étirent les ticks, la simulation n'en sait rien. */
 const tickMs = () => STEP_MS / timeScale();
 
 /** Jauge de la passe, à côté du point de frappe : la charge en cours, puis la puissance retenue jusqu'au contact. */
@@ -101,12 +109,36 @@ let previous = snapshot();
 let clock = performance.now();
 let lastFrame = clock;
 
+/** Hors d'une partie, seul le menu répond. */
+function setMode(next: typeof mode): void {
+  mode = next;
+  overlay.hidden = mode !== 'playing';
+  controller.listen(mode === 'playing', speed, foreshortening);
+}
+
+setMode('intro');
+createMenu(document.querySelector<HTMLElement>('#menu')!, {
+  async start(settings) {
+    const venue = await venues.show(settings.venue);
+    rig.settle(venue.view);
+    ({ foreshortening } = venue);
+    state = createGame(Date.now(), settings.players, venue.field);
+    speed = settings.speed;
+    previous = snapshot();
+    characters.reset();
+    setMode('playing');
+  },
+  pause: () => setMode('paused'),
+  resume: () => setMode('playing'),
+});
+
 stage.engine.runRenderLoop(() => {
   const now = performance.now();
   effects.watch(now - lastFrame);
   const seconds = Math.min(MAX_LAG_MS, now - lastFrame) / 1000;
   lastFrame = now;
-  clock = Math.max(clock, now - MAX_LAG_MS);
+  // Hors d'une partie, le temps passé ne se rattrape pas.
+  clock = mode === 'playing' ? Math.max(clock, now - MAX_LAG_MS) : now;
 
   while (clock + tickMs() <= now) {
     clock += tickMs();
@@ -120,7 +152,7 @@ stage.engine.runRenderLoop(() => {
   controller.sync(state);
 
   const alpha = (now - clock) / tickMs();
-  const gameSeconds = seconds * timeScale();
+  const gameSeconds = mode === 'paused' ? 0 : seconds * timeScale();
   const ballPosition = mix(previous.ball, state.ball.p, alpha);
   const positions = state.players.map((player, id) => mix(previous.players[id]!, player.p, alpha));
   rig.update(state, ballPosition, seconds);
@@ -128,7 +160,7 @@ stage.engine.runRenderLoop(() => {
   fire.update(state, ballPosition, gameSeconds);
   characters.update(state, positions, gameSeconds);
   const { target, style } = controller;
-  const aim = state.attemptUsed ? null : { target, style, power: controller.charge(state, now) ?? 0 };
+  const aim = mode === 'intro' || state.attemptUsed ? null : { target, style, power: controller.charge(state, now) ?? 0 };
   markers.update(state, positions, aim, seconds);
   bin.update(gameSeconds);
   stage.scene.render();

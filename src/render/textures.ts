@@ -176,6 +176,21 @@ export function parquetGloss(ctx: CanvasRenderingContext2D, size: number): void 
   });
 }
 
+/** Moquette de bureau : des brins gris croisés, sans raccord visible. */
+export function carpet(ctx: CanvasRenderingContext2D, size: number): void {
+  const random = dice(21);
+  ctx.fillStyle = '#8b847b';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 9000; i++) {
+    const along = random.next() < 0.5;
+    const [x, y] = [random.between(0, size), random.between(0, size)];
+    const [w, h] = along ? [random.between(10, 34), 2.5] : [2.5, random.between(10, 34)];
+    ctx.fillStyle = `rgb(${random.next() < 0.5 ? '35 33 32' : '190 184 176'} / ${random.between(0.08, 0.24)})`;
+    // Ce qui dépasse d'un bord revient par l'autre.
+    for (const dx of [0, -size]) for (const dy of [0, -size]) ctx.fillRect(x + dx, y + dy, w, h);
+  }
+}
+
 /** Veines claires : la teinte vient de chaque meuble. */
 export function woodGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   const random = dice(3);

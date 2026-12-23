@@ -11,7 +11,7 @@ import parquetNormal from '../assets/textures/parquet-normal.webp';
 import { ROOM } from '../sim/config';
 import { buildCity } from './city';
 import {
-  chair, createMaterials, desk, filingCabinet, floorLamp, globe, neonSign, plant, poster, roomLamps, shelf, sideboard, waterCooler, whiteboard,
+  chair, desk, filingCabinet, floorLamp, globe, neonSign, plant, poster, shelf, sideboard, waterCooler, whiteboard,
   type Materials,
 } from './furniture';
 import { surface } from './palette';
@@ -36,10 +36,9 @@ const PARQUET_ROUGHNESS = 3.4;
 const TRIM = '#6b4a38';
 
 /** Un bureau le soir, après le départ des autres. Le mobilier longe les murs, hors de la zone de jeu. */
-export function buildRoom({ scene, shadows }: Stage): void {
+export function buildRoom({ scene, shadows }: Stage, m: Materials): void {
   const { halfX, halfZ } = ROOM;
   const { kit, finish } = createKit(scene);
-  const m = createMaterials(scene);
   const quarter = Math.PI / 2;
 
   buildShell(kit, m);
@@ -77,8 +76,8 @@ export function buildRoom({ scene, shadows }: Stage): void {
 
   plant(kit.at([-4.95, 0, 4.4]), m, 2, 1.15);
   plant(kit.at([-4.85, 0, -1.9]), m, 4, 1.35);
-  plant(kit.at([4.95, 0, -0.35]), m, 6, 1.25);
-  roomLamps(kit);
+  // Plus près de z = 0, un receveur la traverserait : à 6 joueurs, l'un d'eux se tient juste devant ce mur.
+  plant(kit.at([4.95, 0, -1.9]), m, 6, 1.25);
 
   const lights = [m.bulb, m.shade, m.neon, m.screens];
   for (const mesh of finish()) {

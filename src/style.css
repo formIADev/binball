@@ -59,9 +59,14 @@ body {
   padding: 0;
 }
 
-.scores {
+/* Sur fond sombre : les murs de l'accueil sont aussi clairs que le texte. */
+#hud .scores {
   display: flex;
   gap: 28px;
+  width: fit-content;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgb(19 23 36 / 62%);
 }
 
 .scores dt {
@@ -226,6 +231,9 @@ body {
 
 #hud .keys {
   margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgb(19 23 36 / 50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -253,6 +261,339 @@ kbd {
   text-align: center;
 }
 
+/* Menu : un popup aux couleurs du tapis, posé devant les joueurs qui attendent. */
+#menu {
+  --panel: #3a4680;
+  --panel-dark: #262e59;
+  --tile: #4f5da3;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  padding: clamp(10px, 3vmin, 32px);
+  background: radial-gradient(rgb(19 23 36 / 45%), rgb(19 23 36 / 85%));
+  user-select: none;
+}
+
+#menu [hidden],
+#menu[hidden] {
+  display: none;
+}
+
+#menu :is(h1, h2, p, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+#menu :is(h1, h2, legend, button, .tile) {
+  font-family: 'Lilita One', ui-rounded, system-ui, sans-serif;
+  font-weight: 400;
+}
+
+.popup {
+  /* `auto` et non `center` : trop haut pour l'écran, le popup défile sans être coupé. */
+  margin: auto;
+  display: grid;
+  gap: clamp(16px, 3.4vmin, 28px);
+  width: min(100%, 780px);
+  padding: clamp(16px, 4vmin, 36px);
+  border: 5px solid #ffffff;
+  border-radius: 32px;
+  background: var(--panel);
+  box-shadow: 0 10px 0 var(--panel-dark), 0 28px 60px rgb(0 0 0 / 55%);
+  animation: popup 260ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.home {
+  width: min(100%, 560px);
+  text-align: center;
+}
+
+#menu h1 {
+  margin-top: 0.1em;
+  font-size: clamp(76px, 21vmin, 148px);
+  line-height: 0.95;
+  text-shadow: 0 0.055em 0 var(--panel-dark);
+}
+
+#menu h1 i {
+  position: relative;
+  font-style: normal;
+}
+
+.ball {
+  position: absolute;
+  top: 0.02em;
+  left: 50%;
+  width: 0.31em;
+  translate: -50% 0;
+  animation: bounce 900ms cubic-bezier(0.3, 0, 0.7, 1) infinite alternate;
+}
+
+.home p {
+  margin-bottom: 6px;
+  font-size: clamp(19px, 3.2vmin, 24px);
+  font-weight: 600;
+  color: #d5dcf7;
+}
+
+#menu button {
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* Bouton en relief, qui s'enfonce quand on appuie. */
+#menu .big {
+  --edge: #a83f0a;
+  width: 100%;
+  padding: 0.5em 1em 0.55em;
+  border-radius: 20px;
+  background: #f26f1d;
+  box-shadow: 0 7px 0 var(--edge);
+  color: #ffffff;
+  font-size: clamp(28px, 5.4vmin, 40px);
+  text-shadow: 0 2px 0 var(--edge);
+  margin-bottom: 7px;
+}
+
+#menu .big.quiet {
+  --edge: var(--panel-dark);
+  background: var(--tile);
+}
+
+#menu button:hover {
+  filter: brightness(1.08);
+}
+
+#menu .big:active {
+  translate: 0 5px;
+  box-shadow: 0 2px 0 var(--edge);
+}
+
+.setup header {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  align-items: center;
+}
+
+#menu h2 {
+  font-size: clamp(30px, 6vmin, 46px);
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 3px 0 var(--panel-dark);
+}
+
+.back {
+  width: 52px;
+  height: 52px;
+  padding: 13px;
+  border-radius: 16px;
+  background: var(--tile);
+}
+
+:is(.back, .speed) svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(16px, 3.4vmin, 28px);
+}
+
+.players {
+  grid-column: 1 / -1;
+}
+
+#menu legend {
+  margin-bottom: 10px;
+  font-size: 22px;
+}
+
+.team {
+  display: flex;
+  justify-content: center;
+  height: clamp(52px, 11vmin, 84px);
+  margin-bottom: 12px;
+  padding: 10px 10px 0;
+  border-radius: 16px;
+  background: var(--panel-dark);
+}
+
+.team svg {
+  height: 100%;
+  width: 0;
+  opacity: 0;
+  translate: 0 60%;
+  fill: currentColor;
+  transition: 220ms cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.team .in {
+  width: min(13%, 72px);
+  opacity: 1;
+  translate: 0 0;
+}
+
+.tiles {
+  display: flex;
+  gap: 10px;
+}
+
+.tile {
+  position: relative;
+  flex: 1;
+}
+
+/* Invisible mais bien là : c'est lui qui reçoit le clavier. */
+.tile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile span {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 10px 6px;
+  border-radius: 16px;
+  background: var(--tile);
+  font-size: 20px;
+  text-align: center;
+}
+
+.players .tile span {
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.speed svg {
+  height: 30px;
+}
+
+:is(.venue, .speed) .tiles {
+  height: 132px;
+}
+
+.venue .tile span {
+  padding: 5px 5px 9px;
+  align-content: stretch;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.venue img {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.tile:hover span {
+  filter: brightness(1.1);
+}
+
+/* Choix retenu : du même jaune que le post-it de la cagnotte. */
+.tile input:checked + span {
+  background: var(--paper);
+  color: var(--paper-ink);
+}
+
+.tile input:focus-visible + span,
+#menu button:focus-visible {
+  outline: 4px solid #ffffff;
+  outline-offset: 3px;
+}
+
+/* À l'intérieur : le bouton principal a le focus dès l'ouverture, son relief doit rester visible. */
+#menu .big:focus-visible {
+  outline-width: 3px;
+  outline-offset: -9px;
+}
+
+/* Téléphone debout : une seule colonne. */
+@media (max-width: 640px) {
+  .settings {
+    grid-template-columns: 1fr;
+  }
+
+  .popup {
+    border-width: 4px;
+    border-radius: 26px;
+  }
+
+  :is(.venue, .speed) .tiles {
+    height: 104px;
+  }
+
+  .speed .tiles {
+    height: 84px;
+  }
+}
+
+/* Téléphone couché : tout sur une rangée, pour que « Jouer » reste visible. */
+@media (max-height: 480px) and (min-width: 641px) {
+  .popup {
+    gap: 10px;
+    padding: 12px 18px;
+  }
+
+  .setup {
+    width: 100%;
+  }
+
+  .home {
+    width: min(100%, 460px);
+  }
+
+  .settings {
+    grid-template-columns: 1.3fr 1fr 1fr;
+    gap: 16px;
+  }
+
+  .players {
+    grid-column: auto;
+  }
+
+  #menu legend {
+    margin-bottom: 6px;
+    font-size: 18px;
+  }
+
+  .team {
+    height: 50px;
+    margin-bottom: 8px;
+  }
+
+  .tile span {
+    font-size: 15px;
+  }
+
+  .players .tile span {
+    padding: 6px 4px;
+    font-size: 24px;
+  }
+
+  :is(.venue, .speed) .tiles {
+    height: 100px;
+    gap: 6px;
+  }
+}
+
 @keyframes bump {
   40% { transform: rotate(-1deg) scale(1.12); }
 }
@@ -270,6 +611,14 @@ kbd {
   100% { opacity: 0; transform: translateY(-14px); }
 }
 
+@keyframes popup {
+  from { opacity: 0; transform: scale(0.88); }
+}
+
+@keyframes bounce {
+  to { transform: translateY(-0.13em); }
+}
+
 /* Une propriété personnalisée ne s'interpole pas : les traits sautent, comme d'un dessin au suivant. */
 @keyframes speed-lines {
   0% { --turn: 0deg; }
@@ -283,7 +632,13 @@ kbd {
   }
 
   .note.bump,
-  .note.drop {
+  .note.drop,
+  .popup,
+  .ball {
     animation: none;
+  }
+
+  .team svg {
+    transition: none;
   }
 }

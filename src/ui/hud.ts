@@ -53,6 +53,7 @@ export function createHud(root: HTMLElement): Hud {
         <li data-pass="direct"><kbd>↓</kbd> maintenu : directe (+${PASSES.direct.points})</li>
         <li><kbd>Entrée</kbd> ou clic droit : tir</li>
         <li><kbd>F</kbd> : super-tir sur le joueur visé</li>
+        <li><kbd>Échap</kbd> : menu</li>
       </ul>
     </div>`;
 

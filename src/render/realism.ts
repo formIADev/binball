@@ -6,18 +6,22 @@ export interface Glow {
   intensity: number;
 }
 
+export interface Lamp extends Glow {
+  /** Portée, en mètres. */
+  range: number;
+  position: readonly [number, number, number];
+}
+
 /** Ce qui donne son ambiance à la pièce : lumière générale, teinte des murs et tirage de l'image. */
-interface Atmosphere {
+export interface Atmosphere {
   /** Lumière diffuse, venue du haut et renvoyée par le sol. */
   ambient: Glow & { ground: string };
   ceiling: Glow;
   /** Réservées aux joueurs et aux objets de jeu : de face, et dans le dos. */
   front: Glow;
   back: Glow;
-  /** Lampadaire près du mur, globes devant la fenêtre, et halo du néon. */
-  floorLamp: Glow;
-  globes: Glow;
-  neon: Glow;
+  /** Les sources qui éclairent vraiment la pièce. Toujours trois : en changer le nombre recompilerait tous les shaders. */
+  lamps: readonly [Lamp, Lamp, Lamp];
   wall: string;
   sideWall: string;
   /** Force des reflets du parquet. 1 : comme un vrai vernis. */
@@ -28,14 +32,21 @@ interface Atmosphere {
   vignette: readonly [number, number, number];
 }
 
+/** Lampadaire près du mur, globes devant la fenêtre, et halo du néon. */
+function officeLamps(floorLamp: Glow, globes: Glow, neon: Glow): Atmosphere['lamps'] {
+  return [
+    { ...floorLamp, range: 7, position: [4.75, 1.75, 4.2] },
+    { ...globes, range: 6, position: [-2.6, 2.45, 3.9] },
+    { ...neon, range: 4, position: [3.95, 2.5, 4.5] },
+  ];
+}
+
 const STYLIZED: Atmosphere = {
   ambient: { color: '#b9b4e8', ground: '#8a6a78', intensity: 0.42 },
   ceiling: { color: '#ffdcae', intensity: 3 },
   front: { color: '#ffd2a6', intensity: 1.5 },
   back: { color: '#8f9dff', intensity: 2.2 },
-  floorLamp: { color: '#ffb066', intensity: 9 },
-  globes: { color: '#ffc080', intensity: 7 },
-  neon: { color: '#ff5f7e', intensity: 3 },
+  lamps: officeLamps({ color: '#ffb066', intensity: 9 }, { color: '#ffc080', intensity: 7 }, { color: '#ff5f7e', intensity: 3 }),
   wall: '#8d84a6',
   sideWall: '#857b9c',
   // Plus que nature : à cet angle, un vrai vernis ne refléterait presque rien.
@@ -51,9 +62,7 @@ const NEUTRAL: Atmosphere = {
   front: { color: '#fff3e8', intensity: 1.7 },
   back: { color: '#d5deff', intensity: 0.8 },
   // Les murs clairs renvoient bien plus de lumière que les violets.
-  floorLamp: { color: '#ffd0a0', intensity: 3 },
-  globes: { color: '#ffdcb8', intensity: 4 },
-  neon: { color: '#ff5f7e', intensity: 1.2 },
+  lamps: officeLamps({ color: '#ffd0a0', intensity: 3 }, { color: '#ffdcb8', intensity: 4 }, { color: '#ff5f7e', intensity: 1.2 }),
   // La couleur vient de la photo du mur.
   wall: '#ffffff',
   sideWall: '#ffffff',
@@ -63,4 +72,24 @@ const NEUTRAL: Atmosphere = {
   vignette: [0.02, 0.02, 0.02],
 };
 
+/** Celle du bureau. */
 export const ATMOSPHERE = REALISTIC ? NEUTRAL : STYLIZED;
+
+/** Lumière blanche de bureaux en journée, réchauffée sous le comptoir. */
+export const RECEPTION_ATMOSPHERE: Atmosphere = {
+  ambient: { color: '#f3f5fc', ground: '#dcd5ca', intensity: 0.86 },
+  ceiling: { color: '#fff5e8', intensity: 2.2 },
+  front: { color: '#fff1e2', intensity: 1.3 },
+  back: { color: '#d5e2ff', intensity: 1.2 },
+  lamps: [
+    { color: '#ffb066', intensity: 7, range: 4, position: [-1.1, 0.6, 2.4] },
+    { color: '#f1f6ff', intensity: 5, range: 6, position: [-0.2, 2.6, 2] },
+    { color: '#fff3e2', intensity: 4, range: 6, position: [-2.5, 2.6, 1] },
+  ],
+  wall: '#e4e4e2',
+  sideWall: '#e4e4e2',
+  floorReflection: 0,
+  exposure: 1.03,
+  contrast: 1.1,
+  vignette: [0.05, 0.05, 0.06],
+};

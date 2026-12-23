@@ -1,8 +1,10 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
@@ -10,30 +12,38 @@ import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent';
 import '@babylonjs/core/Rendering/prePassRendererSceneComponent';
 import { createQualityGovernor } from './quality';
-import { ATMOSPHERE } from './realism';
+import type { Atmosphere } from './realism';
 import type { Stage } from './scene';
 
 export interface Effects {
   /** À appeler à chaque image, avec sa durée réelle : baisse la définition si la machine ne suit pas. */
   watch(frameMs: number): void;
+  /** Tirage de l'image propre à un lieu. */
+  adjust(atmosphere: Atmosphere): void;
 }
 
-/** Traitement de l'image. À appeler une fois la caméra et tout le décor en place. */
-export async function createEffects({ engine, scene }: Stage): Promise<Effects> {
-  const cameras = [scene.activeCamera!];
-
-  // Une photo de la pièce prise depuis son centre : ce que reflètent écrans, tasses et métal.
+/**
+ * Une photo de la pièce prise depuis son centre : ce que reflètent écrans, tasses et métal.
+ * `decor` : le décor seul, ce qui bouge n'a rien à faire sur une photo.
+ */
+export async function photograph({ engine, scene }: Stage, decor: AbstractMesh[]): Promise<BaseTexture> {
+  // Sans les reflets du lieu précédent.
+  scene.environmentTexture = null;
   const probe = new ReflectionProbe('room', 256, scene, true, true, true);
   probe.position = new Vector3(0, 1.4, 0.5);
-  // Le décor seul : ce qui bouge n'a rien à faire sur une photo.
-  probe.renderList = scene.meshes.filter((mesh) => mesh.isWorldMatrixFrozen);
+  probe.renderList = decor;
   probe.refreshRate = 0;
   await scene.whenReadyAsync();
   probe.cubeTexture.render();
   // Marque la photo comme prise : sinon la première image la referait, par-dessus le filtrage.
   probe.cubeTexture._shouldRender();
   await new HDRFiltering(engine).prefilter(probe.cubeTexture);
-  scene.environmentTexture = probe.cubeTexture;
+  return probe.cubeTexture;
+}
+
+/** Traitement de l'image. À appeler une fois la caméra en place. */
+export function createEffects({ engine, scene }: Stage): Effects {
+  const cameras = [scene.activeCamera!];
   scene.environmentIntensity = 0.9;
 
   // Assombrit les creux : dessous des meubles, coins, contact des pieds avec le sol.
@@ -60,20 +70,20 @@ export async function createEffects({ engine, scene }: Stage): Promise<Effects> 
   const { imageProcessing } = finish;
   imageProcessing.toneMappingEnabled = true;
   imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
-  imageProcessing.exposure = ATMOSPHERE.exposure;
-  imageProcessing.contrast = ATMOSPHERE.contrast;
   imageProcessing.vignetteEnabled = true;
   imageProcessing.vignetteWeight = 1.6;
-  imageProcessing.vignetteColor = new Color4(...ATMOSPHERE.vignette, 0);
   // Casse les paliers dans les dégradés sombres.
   imageProcessing.ditheringEnabled = true;
-
-  await scene.whenReadyAsync();
 
   const govern = createQualityGovernor();
   const fullScaling = engine.getHardwareScalingLevel();
   let current = 1;
   return {
+    adjust({ exposure, contrast, vignette }) {
+      imageProcessing.exposure = exposure;
+      imageProcessing.contrast = contrast;
+      imageProcessing.vignetteColor = new Color4(...vignette, 0);
+    },
     watch(frameMs) {
       const scale = govern(frameMs);
       if (scale === current) return;

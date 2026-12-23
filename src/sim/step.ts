@@ -1,6 +1,7 @@
 import { integrate, passAim, passApex, passExcess, passLack, solveLaunch } from './ballistics';
-import { collideBody, enteredBin, resolveCollisions } from './collisions';
+import { blockPlayer, collideBody, enteredBin, resolveCollisions } from './collisions';
 import { BALL, BIN, BODY, DT, PASSES, PASS_POWER, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SERVICE, SHOT_SPREAD, SPECIALS, SUPER, TICK_RATE, TIMING, TOUCHES } from './config';
+import { OPEN_FIELD, type Field } from './field';
 import { aimFor, isSpecial, movePlayer, planReception, planTouch, strain, type ReceptionPlan } from './receive';
 import { nextRandom, randomInDisc } from './rng';
 import { advanceSuper, chargeSuper, moveSuperBall } from './superShot';
@@ -11,11 +12,9 @@ const RIM_EVENT_SPEED = 0.4;
 const ROLL_TICKS = Math.round(SERVICE.rollSeconds * TICK_RATE);
 const SCOOP_TICKS = Math.round(SERVICE.scoopSeconds * TICK_RATE);
 
-export function createGame(seed: number): GameState {
-  const players: Player[] = Array.from({ length: PLAYER_COUNT }, (_, i) => {
-    // Pas de joueur dans l'axe de la caméra (z négatif) : de dos, il cacherait le ballon.
-    const angle = -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / PLAYER_COUNT;
-    const home = { x: PLAY.circleRadius * Math.cos(angle), y: 0, z: PLAY.circleRadius * Math.sin(angle) };
+export function createGame(seed: number, playerCount: number = PLAYER_COUNT, field: Field = OPEN_FIELD): GameState {
+  const players: Player[] = field.places(playerCount).map(({ x, z }) => {
+    const home = { x, y: 0, z };
     return { home, p: { ...home }, v: { x: 0, y: 0, z: 0 } };
   });
   const state: GameState = {
@@ -25,6 +24,7 @@ export function createGame(seed: number): GameState {
     resumeTick: 0,
     ball: { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } },
     players,
+    obstacles: field.obstacles,
     active: 0,
     flight: null,
     serve: null,
@@ -49,6 +49,7 @@ export function step(state: GameState, commands: readonly Command[]): GameEvent[
   if (state.phase === 'super') advanceSuper(state, events);
   if (state.phase !== 'service') moveBall(state, events);
   state.players.forEach((player, id) => movePlayer(player, goalOf(state, player, id), hurryOf(state, player, id)));
+  if (state.superShot) blockPlayer(playerAt(state, state.superShot.target), state.obstacles);
   state.tick++;
 
   if (state.phase === 'pause' && state.tick >= state.resumeTick) {
@@ -216,7 +217,9 @@ function moveBall(state: GameState, events: GameEvent[]): void {
     endRally(state);
   }
 
-  const contacts = resolveCollisions(state.ball, state.superShot ? SUPER.wallBounce : BALL.wallBounce);
+  // Les meubles n'arrêtent que les ballons manqués ou perdus : une passe ou un tir en vol ne change jamais de trajectoire.
+  const loose = lost || (state.flight !== null && state.tick >= state.flight.contactTick);
+  const contacts = resolveCollisions(state.ball, state.superShot ? SUPER.wallBounce : BALL.wallBounce, loose ? state.obstacles : []);
   if (contacts.binSpeed > RIM_EVENT_SPEED) events.push({ type: 'rim', speed: contacts.binSpeed });
   if (contacts.floor && state.phase !== 'pause') {
     if (state.flight?.kind === 'lift') {

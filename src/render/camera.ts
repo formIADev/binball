@@ -7,6 +7,8 @@ import type { GameEvent, GameState, Vec3 } from '../sim/types';
 import type { Stage } from './scene';
 
 export interface CameraRig {
+  /** Adopte aussitôt le point de vue d'un lieu. */
+  settle(view: View): void;
   /** Secousses et effet de vitesse. */
   react(event: GameEvent): void;
   /** `seconds` est du temps réel : la caméra ne subit pas le ralenti. */
@@ -20,8 +22,28 @@ interface Framing {
   target: Vec3;
 }
 
+/** Point de vue du plan de jeu, propre à chaque lieu. */
+export interface View {
+  /** Décalage sur le côté. */
+  side: number;
+  height: number;
+  /** Recul par rapport à la poubelle. */
+  distance: number;
+  /** Point regardé quand le jeu est au centre. */
+  aim: Vec3;
+  /** Si un joueur est plus près de la caméra que `from` (en z), elle recule de `rate` mètre par mètre d'écart. */
+  stepBack: { from: number; rate: number };
+  /** Champ vertical, en radians. */
+  fov: number;
+}
+
 const LANDSCAPE_FOV = 0.78;
-/** En dessous de ce format, on fixe le champ horizontal pour garder les 5 joueurs à l'écran. */
+/** De haut, au-dessus des joueurs. */
+export const HIGH_VIEW: View = { side: 0, height: 4.4, distance: 7.6, aim: { x: 0, y: 0.75, z: -0.4 }, stepBack: { from: -0.81 * PLAY.circleRadius, rate: 1.3 }, fov: LANDSCAPE_FOV };
+/** Sous un plafond, dans l'axe du couloir, avec le grand angle d'un téléphone. */
+export const HALLWAY_VIEW: View = { side: 0, height: 2.6, distance: 5, aim: { x: 0.15, y: 1, z: 0 }, stepBack: { from: 0, rate: 0.35 }, fov: 1.08 };
+
+/** En dessous de ce format, on fixe le champ horizontal pour garder tous les joueurs à l'écran. */
 const MIN_ASPECT = 1.65;
 
 /** Réactivité des mouvements, en 1/s : plus c'est grand, plus la caméra est nerveuse. */
@@ -49,11 +71,14 @@ const STRONG_PUNCH = 0.14;
 
 const CENTER: Vec3 = { x: 0, y: PLAY.kickHeight, z: 0 };
 
+/** Quand des joueurs sont au premier plan, la caméra recule pour les garder dans l'image. */
+const stepBack = (view: View, { players }: GameState) => view.stepBack.rate * Math.max(0, view.stepBack.from - Math.min(...players.map(({ home }) => home.z)));
+
 /**
  * Plan de jeu : glisse vers l'action sans jamais sortir un joueur du cadre. La caméra
  * reste du même côté de la pièce, pour que la gauche et la droite ne s'inversent pas.
  */
-function followFraming(ball: Vec3, player: Vec3): Framing {
+function followFraming(view: View, ball: Vec3, player: Vec3, back = 0): Framing {
   let x = (ball.x + player.x) / 2;
   let z = (ball.z + player.z) / 2;
   // Un ballon perdu peut rouler jusqu'aux murs : ne pas l'y suivre.
@@ -61,8 +86,8 @@ function followFraming(ball: Vec3, player: Vec3): Framing {
   x *= scale;
   z *= scale;
   return {
-    position: { x: 0.3 * x, y: 4.4, z: -7.6 + 0.18 * z },
-    target: { x: 0.24 * x, y: 0.75 + 0.1 * (ball.y - PLAY.kickHeight), z: -0.4 + 0.12 * z },
+    position: { x: view.side + 0.3 * x, y: view.height, z: -view.distance - back + 0.18 * z },
+    target: { x: view.aim.x + 0.24 * x, y: view.aim.y + 0.1 * (ball.y - PLAY.kickHeight), z: view.aim.z + 0.12 * z },
   };
 }
 
@@ -93,19 +118,20 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
   const camera = new TargetCamera('camera', Vector3.Zero(), scene);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  let baseFov = LANDSCAPE_FOV;
+  let view = HIGH_VIEW;
+  let baseFov = view.fov;
   const fit = () => {
     engine.resize();
     const aspect = engine.getRenderWidth() / engine.getRenderHeight();
     const narrow = aspect < MIN_ASPECT;
     camera.fovMode = narrow ? Camera.FOVMODE_HORIZONTAL_FIXED : Camera.FOVMODE_VERTICAL_FIXED;
-    baseFov = narrow ? 2 * Math.atan(Math.tan(LANDSCAPE_FOV / 2) * MIN_ASPECT) : LANDSCAPE_FOV;
+    baseFov = narrow ? 2 * Math.atan(Math.tan(view.fov / 2) * MIN_ASPECT) : view.fov;
     camera.fov = baseFov;
   };
   fit();
   window.addEventListener('resize', fit);
 
-  const start = followFraming(CENTER, CENTER);
+  const start = followFraming(view, CENTER, CENTER);
   const position = createSpring(start.position);
   const target = createSpring(start.target);
   const aim = new Vector3();
@@ -116,6 +142,13 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
   let hold = 0;
 
   return {
+    settle(next) {
+      view = next;
+      fit();
+      const framing = followFraming(view, CENTER, CENTER);
+      position.jump(framing.position);
+      target.jump(framing.target);
+    },
     react(event) {
       if (calm.matches) return;
       const shake = (strength: number) => {
@@ -148,8 +181,8 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
       const leaving = state.phase === 'pause' && (state.resumeTick - state.tick) * DT < SUPER_LEAVE_SECONDS;
       const blast = leaving ? null : superFraming(state);
       const framing = calm.matches
-        ? start
-        : blast ?? (onBin ? shotFraming(ball) : followFraming(ball, state.players[state.active]!.p));
+        ? followFraming(view, CENTER, CENTER, stepBack(view, state))
+        : blast ?? (onBin ? shotFraming(ball) : followFraming(view, ball, state.players[state.active]!.p, stepBack(view, state)));
       // Le retour après un tir garde le rythme rapide jusqu'au service suivant.
       const rate = onBin || blast || state.phase === 'pause' ? SHOT_RATE : FOLLOW_RATE;
       position.follow(framing.position, rate, seconds);
@@ -180,6 +213,10 @@ function createSpring(initial: Vec3) {
   const velocity = { x: 0, y: 0, z: 0 };
   return {
     value: value as Readonly<Vec3>,
+    jump(goal: Vec3): void {
+      Object.assign(value, goal);
+      Object.assign(velocity, { x: 0, y: 0, z: 0 });
+    },
     follow(goal: Vec3, rate: number, seconds: number): void {
       for (const axis of ['x', 'y', 'z'] as const) {
         // Solution exacte, donc stable même quand une image dure longtemps.

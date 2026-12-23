@@ -4,7 +4,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
 
 /** Une couleur de chemise par joueur, choisie pour rester distincte sur le parquet et le tapis. */
-export const SHIRTS = ['#e4572e', '#f2b134', '#2fa38b', '#8a63c9', '#d9e2ec'] as const;
+export const SHIRTS = ['#e4572e', '#f2b134', '#2fa38b', '#8a63c9', '#d9e2ec', '#3d6fd1'] as const;
 
 export const BALL_COLOR = '#ff8a3d';
 

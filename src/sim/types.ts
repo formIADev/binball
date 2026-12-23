@@ -1,3 +1,5 @@
+import type { Obstacle } from './field';
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -117,6 +119,8 @@ export interface GameState {
   resumeTick: number;
   ball: Ball;
   players: Player[];
+  /** Meubles sur lesquels rebondit un ballon manqué ou perdu. */
+  obstacles: readonly Obstacle[];
   /** Joueur attendu sur le ballon. Pendant un tir, c'est encore le tireur. */
   active: number;
   flight: Flight | null;
