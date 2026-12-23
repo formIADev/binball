@@ -8,6 +8,12 @@ import { REALISTIC } from './realism';
 import { dusk, painted, skyline, type District } from './textures';
 
 /**
+ * La photo de la ville. De près, au super-tir, la fenêtre laisse voir plus loin à gauche : la photo s'y prolonge
+ * en miroir, sur `mirrored` fois sa largeur. Au-delà de 0,22, la grande tour apparaîtrait une deuxième fois.
+ */
+const PHOTO = { size: [26.7, 15], position: [-7.1, 0.65, 28], mirrored: 0.22 } as const;
+
+/**
  * La ville derrière la fenêtre, en plans successifs : ils glissent les uns sur les
  * autres quand la caméra bouge. La caméra regarde vers le bas, d'où l'horizon sous le sol.
  */
@@ -33,7 +39,13 @@ export function buildCity(scene: Scene): void {
   };
 
   if (REALISTIC) {
-    backdrop('sky', new Texture(cityPhoto, scene), 1.1, [35.7, 20], [-9.5, -0.6, 40]);
+    const [width, height] = PHOTO.size;
+    const [x, y, z] = PHOTO.position;
+    const texture = new Texture(cityPhoto, scene);
+    texture.wrapU = Texture.MIRROR_ADDRESSMODE;
+    texture.uScale = 1 + PHOTO.mirrored;
+    texture.uOffset = -PHOTO.mirrored;
+    backdrop('sky', texture, 1.1, [width * (1 + PHOTO.mirrored), height], [x - (width * PHOTO.mirrored) / 2, y, z]);
     return;
   }
   backdrop('sky', painted(scene, 'sky', 1024, 1024, dusk), 1, [80, 30], [-6, 1, 40]);

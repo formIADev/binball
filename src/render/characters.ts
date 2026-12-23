@@ -124,6 +124,8 @@ interface Avatar {
   model: keyof typeof AVATARS;
   build: Build;
   clips?: ClipNames;
+  /** Assombrit les vêtements, de 0 à 1 : sous les lampes de jeu, un blanc pur brillerait comme une ampoule. */
+  cloth?: number;
 }
 
 const MAN = { build: MAN_BUILD, clips: { idle: 'idleMan' } };
@@ -151,7 +153,7 @@ const AVATAR_LOOKS: readonly Avatar[] = [
   { model: 'yellow', ...WOMAN },
   { model: 'teal', ...MAN },
   { model: 'violet', ...WOMAN },
-  { model: 'white', ...MAN },
+  { model: 'white', ...MAN, cloth: 0.64 },
   { model: 'blue', ...MAN },
 ];
 
@@ -530,6 +532,7 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, shared: Animati
       material.maxSimultaneousLights = MAX_LIGHTS;
       // Les cheveux ont des normales tournées vers l'extérieur : les retourner assombrirait l'envers des mèches.
       material.twoSidedLighting = false;
+      if (look.cloth && material.name === 'Body') material.albedoColor.set(look.cloth, look.cloth, look.cloth);
     }
   }
   for (const mesh of body.getChildMeshes()) {

@@ -5,6 +5,7 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { BIN } from '../sim/config';
 import { linear, surface } from './palette';
+import { REALISTIC } from './realism';
 import type { Stage } from './scene';
 
 export interface BinLook {
@@ -43,7 +44,7 @@ export function buildBin({ scene, cast }: Stage): BinView {
 
   const rim = CreateTorus('rim', { diameter: 2 * BIN.topRadius, thickness: 0.035, tessellation: 28 }, scene);
   rim.position.y = BIN.height / 2;
-  rim.material = surface(scene, '#ffffff', { roughness: 0.3, glow: 0.15 });
+  rim.material = surface(scene, REALISTIC ? '#e4e2de' : '#ffffff', { roughness: 0.3, glow: REALISTIC ? 0 : 0.15 });
   rim.parent = shell;
 
   const base = CreateDisc('base', { radius: BIN.bottomRadius, tessellation: 20 }, scene);

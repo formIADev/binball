@@ -520,3 +520,69 @@ export function skyline({ seed, facade, widths, heights, pane, lit }: District):
     }
   };
 }
+
+/** Directions des 12 pentagones et des 20 hexagones d'un ballon de foot, divisées par leur distance au centre. */
+const PANELS = (() => {
+  const golden = (1 + Math.sqrt(5)) / 2;
+  const signs = [-1, 1];
+  const turned = (x: number, y: number, z: number) => [[x, y, z], [y, z, x], [z, x, y]];
+  const pentagons = signs.flatMap((a) => signs.flatMap((b) => turned(0, a, b * golden)));
+  const hexagons = signs.flatMap((a) => signs.flatMap((b) => [
+    ...turned(0, a * golden, b / golden),
+    ...signs.map((c) => [a, b, c]),
+  ]));
+  const scaled = (centers: number[][], distance: number, pentagon: boolean) => centers.map((center) => {
+    const length = Math.hypot(...center) * distance;
+    return { x: center[0]! / length, y: center[1]! / length, z: center[2]! / length, pentagon };
+  });
+  // Distances pour des côtés de longueur 1.
+  return [...scaled(pentagons, 2.327, true), ...scaled(hexagons, 2.267, false)];
+})();
+
+/**
+ * Peint les panneaux d'un ballon de foot. L'image couvre une moitié du ballon et se répète sur l'autre,
+ * car ses panneaux sont les mêmes après un demi-tour. `shade` reçoit l'écart à la couture, nul dessus.
+ */
+function panels(shade: (pentagon: boolean, seam: number, x: number, y: number) => readonly [number, number, number]): Painter {
+  return (ctx, width, height) => {
+    const image = ctx.createImageData(width, height);
+    for (let row = 0; row < height; row++) {
+      const polar = (Math.PI * (row + 0.5)) / height;
+      const [ring, y] = [Math.sin(polar), Math.cos(polar)];
+      for (let column = 0; column < width; column++) {
+        const angle = (Math.PI * (column + 0.5)) / width;
+        const [x, z] = [ring * Math.cos(angle), ring * Math.sin(angle)];
+        let [best, second, pentagon] = [0, 0, false];
+        for (const panel of PANELS) {
+          const facing = x * panel.x + y * panel.y + z * panel.z;
+          if (facing > best) [second, best, pentagon] = [best, facing, panel.pentagon];
+          else if (facing > second) second = facing;
+        }
+        image.data.set([...shade(pentagon, best - second, column, row), 255], 4 * (row * width + column));
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  };
+}
+
+/** Largeur d'une couture, dans l'unité de `panels`. */
+const SEAM = 0.011;
+
+/** Cuir de deux teintes, assombri le long des coutures. Couleurs de 0 à 255. */
+export function leather(hexagon: readonly number[], pentagon: readonly number[]): Painter {
+  return panels((isPentagon, seam) => {
+    const light = 0.45 + 0.55 * Math.min(1, seam / SEAM);
+    const [r, g, b] = isPentagon ? pentagon : hexagon;
+    return [r! * light, g! * light, b! * light];
+  });
+}
+
+/** Relief du même ballon : panneaux bombés, coutures en creux et grain du cuir. */
+export function leatherHeight(): Painter {
+  const random = dice(11);
+  return panels((_, seam) => {
+    const bulge = 1 - (1 - Math.min(1, seam / (3 * SEAM))) ** 2;
+    const height = 40 + 190 * bulge + random.between(-7, 7);
+    return [height, height, height];
+  });
+}
