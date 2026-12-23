@@ -470,19 +470,17 @@ describe('réception', () => {
     expect(lost(all)).toBe(0);
   });
 
-  it('tente de temps en temps un geste spécial, sans jamais manquer le ballon', () => {
-    for (const style of styles) {
-      for (const early of [EARLY.perfect, EARLY.poor]) {
-        const specials = seeds.flatMap((seed) => rally(seed, 40, early, style)).filter((r) => isSpecial(r.touch));
-        expect(lost(specials)).toBe(0);
-      }
-      const all = seeds.flatMap((seed) => rally(seed, 40, EARLY.perfect, style));
-      const rate = all.filter((r) => isSpecial(r.touch)).length / all.length;
-      expect(rate).toBeGreaterThan(0.08);
-      expect(rate).toBeLessThan(0.3);
-      // Trop tendue, une passe directe ne retombe pas sur la tête.
-      for (const touch of SPECIALS.touches) expect(share(all, touch) > 0).toBe(touch !== 'head' || style !== 'direct');
+  it.each(styles)('tente de temps en temps un geste spécial, sans jamais manquer le ballon (passe %s)', (style) => {
+    for (const early of [EARLY.perfect, EARLY.poor]) {
+      const specials = seeds.flatMap((seed) => rally(seed, 40, early, style)).filter((r) => isSpecial(r.touch));
+      expect(lost(specials)).toBe(0);
     }
+    const all = seeds.flatMap((seed) => rally(seed, 40, EARLY.perfect, style));
+    const rate = all.filter((r) => isSpecial(r.touch)).length / all.length;
+    expect(rate).toBeGreaterThan(0.08);
+    expect(rate).toBeLessThan(0.3);
+    // Trop tendue, une passe directe ne retombe pas sur la tête.
+    for (const touch of SPECIALS.touches) expect(share(all, touch) > 0).toBe(touch !== 'head' || style !== 'direct');
   });
 
   it('joue de la cuisse les ballons dans le corps', () => {

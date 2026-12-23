@@ -1,27 +1,38 @@
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
-import '@babylonjs/loaders/glTF/glTFFileLoader';
+import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF/glTFFileLoader';
+import animationsUrl from '../assets/characters/animations.glb?url';
+import blueUrl from '../assets/characters/blue.glb?url';
 import menUrl from '../assets/characters/men.glb?url';
-import realisticUrl from '../assets/characters/realistic.glb?url';
+import orangeUrl from '../assets/characters/orange.glb?url';
+import tealUrl from '../assets/characters/teal.glb?url';
+import violetUrl from '../assets/characters/violet.glb?url';
+import whiteUrl from '../assets/characters/white.glb?url';
 import womenUrl from '../assets/characters/women.glb?url';
+import yellowUrl from '../assets/characters/yellow.glb?url';
 import { BALL, BODY, GAME_SPEED, PLAY, TOUCHES } from '../sim/config';
 import { flatDistance, smooth } from '../sim/math';
 import { aimFor, isSpecial, toPlayerFrame, type Offset } from '../sim/receive';
 import type { GameState, SpecialTouch, Touch, Vec3 } from '../sim/types';
 import { KICK_CONTACT, kickProgress, reachProgress, servePose } from './kick';
 import { MAX_LIGHTS, SHIRTS, surface } from './palette';
-import { createPoser, type Leg, type Poser } from './pose';
+import { createPoser, type ClipNames, type Leg, type Poser } from './pose';
 import { REALISTIC } from './realism';
 import type { Stage } from './scene';
+import { createSprings, type Springs } from './springs';
 import { facing, LATE_STRIKE_SECONDS, poseSpecial, SPECIAL_RELEASE, type SpecialBuild } from './specials';
 import { poseSuper } from './superShot';
 
-const MODELS = { men: menUrl, women: womenUrl, realistic: realisticUrl };
+/** Les avatars réalistes portent la couleur de leur maillot, dans l'ordre de `SHIRTS`. */
+const AVATARS = { orange: orangeUrl, yellow: yellowUrl, teal: tealUrl, violet: violetUrl, white: whiteUrl, blue: blueUrl };
+const MODELS = { men: menUrl, women: womenUrl, animations: animationsUrl, ...AVATARS };
 
 /** Ce qui dépend du corps du modèle, mesuré sur ses animations. */
 interface Build extends SpecialBuild {
@@ -45,15 +56,26 @@ const STYLIZED_BUILD: Build = {
   idleSeconds: 1.7,
 };
 
-/** Jambes plus courtes, et cheville à sa vraie hauteur au lieu du talon. */
-const REALISTIC_BUILD: Build = {
+/** Jambes plus courtes que les modèles stylisés, et cheville à sa vraie hauteur au lieu du talon. */
+const WOMAN_BUILD: Build = {
   footSide: 0.1,
   ankle: { back: 0.23, below: 0.15 },
   thigh: { side: 0.1, front: 0.33, thickness: 0.07 },
   brow: { front: 0.2, up: 0.2 },
-  knee: 0.07,
+  knee: 0.045,
   heel: 0.08,
   idleSeconds: 14.9,
+};
+
+/** Cuisses plus courtes et plus épaisses, front plus haut, et des chaussures épaisses. */
+const MAN_BUILD: Build = {
+  footSide: 0.1,
+  ankle: { back: 0.265, below: 0.15 },
+  thigh: { side: 0.1, front: 0.31, thickness: 0.085 },
+  brow: { front: 0.2, up: 0.215 },
+  knee: 0.055,
+  heel: 0.1,
+  idleSeconds: 11.6,
 };
 
 const MOOD_SECONDS = 1.3 / GAME_SPEED;
@@ -91,7 +113,16 @@ const SOLE_BACK = 0.55;
 const SLUMP: Record<string, number> = { Abdomen: 0.16, Torso: 0.18, Chest: 0.18, Neck: 0.25, Head: 0.3 };
 
 /** Un personnage à assembler et à peindre, ou livré entier avec ses textures. */
-type Look = PaintedLook | { model: 'realistic' };
+type Look = PaintedLook | Avatar;
+
+interface Avatar {
+  model: keyof typeof AVATARS;
+  build: Build;
+  clips?: ClipNames;
+}
+
+const MAN = { build: MAN_BUILD, clips: { idle: 'idleMan' } };
+const WOMAN = { build: WOMAN_BUILD };
 
 interface PaintedLook {
   model: 'men' | 'women';
@@ -101,16 +132,25 @@ interface PaintedLook {
   hair: string;
 }
 
-const LOOKS: readonly Look[] = [
+const PAINTED_LOOKS: readonly PaintedLook[] = [
   { model: 'men', parts: ['short-hair-head', 'suit-body', 'suit-legs', 'suit-feet'], skin: '#f0c4a0', hair: '#3a2618' },
   { model: 'women', parts: ['bob-head', 'tshirt-body', 'trousers-legs', 'shoes-feet'], skin: '#8d5a3b', hair: '#17120f' },
   { model: 'men', parts: ['ponytail-head', 'tshirt-body', 'jeans-legs', 'sneakers-feet'], skin: '#d9a07a', hair: '#7a4a24' },
-  REALISTIC
-    ? { model: 'realistic' }
-    : { model: 'women', parts: ['bun-head', 'dress-body', 'dress-legs', 'pumps-feet'], skin: '#f3d2b5', hair: '#d8b25e' },
+  { model: 'women', parts: ['bun-head', 'dress-body', 'dress-legs', 'pumps-feet'], skin: '#f3d2b5', hair: '#d8b25e' },
   { model: 'men', parts: ['bearded-head', 'suit-body', 'suit-legs', 'suit-feet'], skin: '#5f3d2a', hair: '#1d1a1a' },
   { model: 'men', parts: ['short-hair-head', 'tshirt-body', 'jeans-legs', 'sneakers-feet'], skin: '#f3cdb0', hair: '#a8502a' },
 ];
+
+const AVATAR_LOOKS: readonly Avatar[] = [
+  { model: 'orange', ...MAN },
+  { model: 'yellow', ...WOMAN },
+  { model: 'teal', ...MAN },
+  { model: 'violet', ...WOMAN },
+  { model: 'white', ...MAN },
+  { model: 'blue', ...MAN },
+];
+
+const LOOKS: readonly Look[] = REALISTIC ? AVATAR_LOOKS : PAINTED_LOOKS;
 
 /** Couleur de chaque matériau des modèles, d'après son nom. */
 function colorsOf(look: PaintedLook, shirt: string): Record<string, string> {
@@ -140,8 +180,8 @@ export interface CharactersView {
   react(mood: 'joy' | 'dismay'): void;
   /** Oublie les gestes en cours, pour une nouvelle partie. */
   reset(): void;
-  /** Les personnages au-delà de `positions` sont cachés. */
-  update(state: GameState, positions: readonly Vec3[], seconds: number): void;
+  /** Un personnage sans position est caché, et oublie ses gestes : quelqu'un d'autre prendra peut-être sa place. */
+  update(state: GameState, positions: readonly (Vec3 | undefined)[], seconds: number): void;
 }
 
 interface Rig extends Motion {
@@ -150,6 +190,7 @@ interface Rig extends Motion {
   /** Le modèle dans `root`, décalé pendant la frappe. */
   body: TransformNode;
   poser: Poser;
+  springs: Springs;
   spine: { node: TransformNode; bend: number; head: boolean }[];
 }
 
@@ -179,16 +220,27 @@ const atRest = (): Motion => ({
   plant: null,
 });
 
+/** Oublie les gestes en cours, et l'élan des cheveux et des vêtements. */
+function rest(rig: Rig): void {
+  Object.assign(rig, atRest());
+  rig.springs.settle();
+}
+
 /** `count` : le plus grand nombre de joueurs possible. `update` n'en montre que ce qu'il faut. */
 export async function buildCharacters(stage: Stage, count: number): Promise<CharactersView> {
   const looks = Array.from({ length: count }, (_, id) => LOOKS[id % LOOKS.length]!);
-  const models = new Map<Look['model'], AssetContainer>();
-  await Promise.all([...new Set(looks.map((look) => look.model))].map(async (name) => {
-    models.set(name, await LoadAssetContainerAsync(MODELS[name], stage.scene, { pluginExtension: '.glb' }));
+  const files = new Set<keyof typeof MODELS>(looks.map((look) => look.model));
+  if (REALISTIC) files.add('animations');
+  const models = new Map<keyof typeof MODELS, AssetContainer>();
+  await Promise.all([...files].map(async (name) => {
+    // Aucune animation ne démarre seule : `pose.ts` les lit, et a besoin de la pose de repos.
+    const pluginOptions = { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } };
+    models.set(name, await LoadAssetContainerAsync(MODELS[name], stage.scene, { pluginExtension: '.glb', pluginOptions }));
   }));
-  const rigs = looks.map((look, id) => buildRig(stage, models.get(look.model)!, look, id));
+  const shared = models.get('animations')?.animationGroups;
+  const rigs = looks.map((look, id) => buildRig(stage, models.get(look.model)!, shared, look, id));
   // Chaque joueur a sa copie, qui partage la géométrie : ne libérer que les matériaux d'origine, une fois repeints.
-  for (const [name, model] of models) if (name !== 'realistic') for (const material of model.materials) material.dispose();
+  if (!REALISTIC) for (const model of models.values()) for (const material of model.materials) material.dispose();
 
   let mood: 'joy' | 'dismay' = 'joy';
   let sinceMood = Infinity;
@@ -208,7 +260,7 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
     },
     reset() {
       sinceMood = Infinity;
-      for (const rig of rigs) Object.assign(rig, atRest());
+      for (const rig of rigs) rest(rig);
     },
     update(state, positions, seconds) {
       clock += seconds;
@@ -220,6 +272,7 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
 
       rigs.forEach((rig, id) => {
         const spot = positions[id];
+        if (!spot && rig.root.isEnabled()) rest(rig);
         rig.root.setEnabled(spot !== undefined);
         if (!spot) return;
         const { poser } = rig;
@@ -274,6 +327,8 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
         }
         // Après le buste, qui emporte les épaules.
         if (superPose) for (const side of ['L', 'R'] as const) poser.pointArm(side, superPose.arms[side], superPose.weight);
+        // En dernier : cheveux et vêtements suivent le corps, avec un temps de retard.
+        rig.springs.update(seconds);
       });
     },
   };
@@ -440,7 +495,8 @@ function dress(scene: Scene, body: TransformNode, look: PaintedLook, shirt: stri
   }
 }
 
-function buildRig({ scene, cast }: Stage, model: AssetContainer, look: Look, id: number): Rig {
+/** `shared` : les animations communes aux avatars. Les modèles stylisés apportent les leurs. */
+function buildRig({ scene, cast }: Stage, model: AssetContainer, shared: AnimationGroup[] | undefined, look: Look, id: number): Rig {
   const root = new TransformNode(`player-${id}`, scene);
   const body = new TransformNode('body', scene);
   body.parent = root;
@@ -448,13 +504,19 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, look: Look, id:
   // De vraies copies et non des instances : chaque joueur a son squelette et ses couleurs.
   const copy = model.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
   for (const node of copy.rootNodes) node.parent = body;
-  const poser = createPoser(body, copy.animationGroups);
+  const avatar = 'build' in look ? look : null;
+  const poser = createPoser(body, shared ?? copy.animationGroups, avatar?.clips);
   for (const group of copy.animationGroups) group.dispose();
+  const springs = createSprings(body);
 
-  if (look.model === 'realistic') {
-    for (const material of model.materials) (material as PBRMaterial).maxSimultaneousLights = MAX_LIGHTS;
-  } else {
+  if ('parts' in look) {
     dress(scene, body, look, SHIRTS[id % SHIRTS.length]!);
+  } else {
+    for (const material of model.materials as PBRMaterial[]) {
+      material.maxSimultaneousLights = MAX_LIGHTS;
+      // Les cheveux ont des normales tournées vers l'extérieur : les retourner assombrirait l'envers des mèches.
+      material.twoSidedLighting = false;
+    }
   }
   for (const mesh of body.getChildMeshes()) {
     if (!mesh.skeleton) continue;
@@ -468,9 +530,10 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, look: Look, id:
     .map((node) => ({ node: node as TransformNode, bend: SLUMP[node.name]!, head: node.name === 'Neck' || node.name === 'Head' }));
   return {
     root,
-    build: look.model === 'realistic' ? REALISTIC_BUILD : STYLIZED_BUILD,
+    build: avatar?.build ?? STYLIZED_BUILD,
     body,
     poser,
+    springs,
     spine,
     ...atRest(),
   };

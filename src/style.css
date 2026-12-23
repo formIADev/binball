@@ -85,6 +85,95 @@ body {
   color: var(--ink-soft);
 }
 
+/* Code à donner aux autres joueurs. */
+.share {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  padding: 6px 8px 6px 16px;
+  border-radius: 12px;
+  background: rgb(19 23 36 / 62%);
+  font-size: 14px;
+}
+
+.share[hidden] {
+  display: none;
+}
+
+.share b {
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  /* À recopier à la main si le bouton n'y arrive pas. */
+  user-select: text;
+}
+
+.share button {
+  min-width: 5.6em;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(243 246 250 / 16%);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.share button:hover {
+  background: rgb(243 246 250 / 28%);
+}
+
+/* Tout l'affichage laisse passer la souris vers le jeu, sauf ce code. */
+#hud .share {
+  margin-top: 10px;
+  pointer-events: auto;
+}
+
+#hud .news {
+  display: grid;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 10px;
+  list-style: none;
+}
+
+.news li {
+  padding: 5px 14px;
+  border-radius: 8px;
+  background: rgb(19 23 36 / 62%);
+  font-weight: 600;
+  animation: news 4s both;
+}
+
+.name-tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.name-tags span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: rgb(19 23 36 / 62%);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.name-tags span[hidden] {
+  display: none;
+}
+
+/* Le mien : du même jaune que le post-it de la cagnotte. */
+.name-tags .me {
+  background: var(--paper);
+  color: var(--paper-ink);
+  text-shadow: none;
+}
+
 /* La cagnotte est un post-it : il se décolle quand la série est perdue. */
 .note {
   position: absolute;
@@ -137,6 +226,13 @@ body {
   font-size: clamp(26px, 4.4vw, 52px);
   font-weight: 800;
   opacity: 0;
+}
+
+/* Le pseudo de celui dont on parle. */
+.feedback small {
+  display: block;
+  font-size: 0.5em;
+  color: var(--ink);
 }
 
 .feedback.show {
@@ -368,6 +464,74 @@ kbd {
   margin-bottom: 7px;
 }
 
+#menu .share {
+  justify-self: center;
+  background: var(--panel-dark);
+}
+
+#menu .share button {
+  background: var(--tile);
+}
+
+#menu .trouble {
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #ffd9d3;
+  color: #6b1408;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.field {
+  display: grid;
+  gap: 10px;
+}
+
+#menu .field,
+#menu input:not([type='radio']) {
+  font-family: 'Lilita One', ui-rounded, system-ui, sans-serif;
+  font-size: 22px;
+}
+
+#menu input:not([type='radio']) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45em 0.7em;
+  border: 0;
+  border-radius: 16px;
+  background: var(--panel-dark);
+  color: var(--ink);
+  font-size: clamp(24px, 4.6vmin, 32px);
+}
+
+#menu input::placeholder {
+  color: #8d9ad6;
+  opacity: 1;
+}
+
+.ways {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: clamp(16px, 3.4vmin, 28px);
+}
+
+#menu .ways .big {
+  padding-inline: 0.5em;
+  font-size: clamp(22px, 4.2vmin, 28px);
+}
+
+.join {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+
+#menu [name='code'] {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 #menu .big.quiet {
   --edge: var(--panel-dark);
   background: var(--tile);
@@ -382,7 +546,7 @@ kbd {
   box-shadow: 0 2px 0 var(--edge);
 }
 
-.setup header {
+:is(.setup, .online) header {
   display: grid;
   grid-template-columns: 52px 1fr 52px;
   align-items: center;
@@ -538,6 +702,7 @@ kbd {
 }
 
 .tile input:focus-visible + span,
+#menu input:not([type='radio']):focus-visible,
 #menu button:focus-visible {
   outline: 4px solid #ffffff;
   outline-offset: 3px;
@@ -551,7 +716,18 @@ kbd {
 
 /* Téléphone debout : une seule colonne. */
 @media (max-width: 640px) {
-  .settings {
+  /* À côté du post-it. */
+  #hud .share {
+    gap: 6px;
+    padding-left: 10px;
+  }
+
+  #hud .share button {
+    min-width: 0;
+  }
+
+  .settings,
+  .ways {
     grid-template-columns: 1fr;
   }
 
@@ -651,6 +827,12 @@ kbd {
   15% { opacity: 1; transform: scale(1.06); }
   25%, 70% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes news {
+  0% { opacity: 0; transform: translateX(-14px); }
+  6%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
 }
 
 @keyframes popup {

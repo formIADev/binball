@@ -1,7 +1,7 @@
 import { PLAY } from './config';
 import type { Vec3 } from './types';
 
-/** Meuble ou mur plein, posé au sol : un ballon manqué ou perdu rebondit dessus. */
+/** Meuble ou mur plein, posé au sol : il arrête les joueurs, et un ballon manqué ou perdu rebondit dessus. */
 export interface Obstacle {
   min: Vec3;
   max: Vec3;
@@ -22,6 +22,38 @@ const box = (x: readonly [number, number], z: readonly [number, number], height:
   max: { x: x[1], y: height, z: z[1] },
 });
 
+/** Meuble donné par son centre, sa largeur (x), sa profondeur (z) et sa hauteur. */
+const around = (x: number, z: number, width: number, depth: number, height: number): Obstacle =>
+  box([x - width / 2, x + width / 2], [z - depth / 2, z + depth / 2], height);
+
+/** L'assise d'une chaise, bras compris. Le ballon passe au-dessus, contre le dossier. */
+const seat = (x: number, z: number): Obstacle => around(x, z, 0.6, 0.6, 0.52);
+/** Un pot et le bas de son feuillage, que les joueurs peuvent frôler. */
+const pot = (x: number, z: number): Obstacle => around(x, z, 0.6, 0.6, 0.55);
+
+/** Les meubles posés au sol dans la salle, le long des murs. Le décor les place d'après leur centre. */
+export const ROOM_FURNITURE = {
+  /** Mur du fond, sous la fenêtre. */
+  backLeftDesk: around(-3.55, 4.58, 1.64, 0.74, 0.74),
+  backLeftChair: seat(-3.7, 4.02),
+  backDesk: around(-1.7, 4.58, 1.64, 0.74, 0.74),
+  backChair: seat(-1.85, 4.02),
+  /** Mur du fond, à droite. */
+  sideboard: around(2, 4.76, 2.1, 0.46, 0.72),
+  waterCooler: around(3.3, 4.78, 0.34, 0.36, 1.36),
+  filingCabinet: around(4.05, 4.74, 0.78, 0.5, 1.09),
+  floorLamp: around(4.95, 4.45, 0.54, 0.54, 1.68),
+  /** Murs latéraux : le bureau est reculé, un joueur peut s'approcher du mur à hauteur de z = 1. */
+  leftDesk: around(-5.08, 2.55, 0.74, 1.64, 0.74),
+  leftChair: seat(-4.6, 2.65),
+  rightDesk: around(5.08, 2.55, 0.74, 1.64, 0.74),
+  rightChair: seat(4.6, 2.45),
+  backPlant: pot(-4.95, 4.4),
+  leftPlant: pot(-4.85, -1.9),
+  /** Plus près de z = 0, elle gênerait un receveur : à 6 joueurs, l'un d'eux se tient juste devant ce mur. */
+  rightPlant: pot(4.95, -1.9),
+} as const;
+
 /** Joueurs en cercle régulier, au milieu d'une pièce dégagée. */
 export const OPEN_FIELD: Field = {
   // Pas de joueur dans l'axe de la caméra (z négatif) : de dos, il cacherait le ballon.
@@ -30,7 +62,7 @@ export const OPEN_FIELD: Field = {
       const angle = -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / count;
       return { x: PLAY.circleRadius * Math.cos(angle), z: PLAY.circleRadius * Math.sin(angle) };
     }),
-  obstacles: [],
+  obstacles: Object.values(ROOM_FURNITURE),
 };
 
 /** Assez haut pour qu'aucun ballon ne passe par-dessus. */

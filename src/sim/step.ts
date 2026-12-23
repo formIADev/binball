@@ -1,11 +1,12 @@
 import { integrate, passAim, passApex, passExcess, passLack, solveLaunch } from './ballistics';
-import { chaseStep, foresee, nearestPlayer, planChase, reactionTicks, readTickOf } from './chase';
-import { blockPlayer, collideBody, enteredBin, resolveCollisions } from './collisions';
+import { foresee, planChase, reactionTicks, readTickOf } from './chase';
+import { collideBody, enteredBin, resolveCollisions } from './collisions';
 import { BALL, BIN, BODY, CHASE, DIFFICULTY, DT, FLUB, PASSES, PASS_POWER, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SERVICE, SHOT_SPREAD, SPECIALS, SUPER, TICK_RATE, TIMING, TOUCHES } from './config';
 import { OPEN_FIELD, type Field } from './field';
 import { awayFromBin, clamp, flatDistance } from './math';
-import { aimFor, isSpecial, movePlayer, planReception, planTouch, strain, type ReceptionPlan } from './receive';
+import { aimFor, isSpecial, planReception, planTouch, playableSpot, strain, walkPlayer, type ReceptionPlan } from './receive';
 import { nextRandom, randomInDisc } from './rng';
+import { addPlayer, isAlone, nearestPlayer, playerAt, standAt, suspendRally } from './roster';
 import { advanceSuper, chargeSuper, moveSuperBall } from './superShot';
 import type { Command, Difficulty, Flight, GameEvent, GameState, LooseCause, Player, Quality, SpecialTouch, Strike, Touch, Vec3 } from './types';
 
@@ -21,10 +22,6 @@ export function createGame(
   field: Field = OPEN_FIELD,
   difficulty: Difficulty = 'normal',
 ): GameState {
-  const players: Player[] = field.places(playerCount).map(({ x, z }) => {
-    const home = { x, y: 0, z };
-    return { home, p: { ...home }, v: { x: 0, y: 0, z: 0 } };
-  });
   const state: GameState = {
     difficulty,
     tick: 0,
@@ -32,7 +29,7 @@ export function createGame(
     phase: 'service',
     resumeTick: 0,
     ball: { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } },
-    players,
+    players: field.places(playerCount).map(standAt),
     obstacles: field.obstacles,
     active: 0,
     flight: null,
@@ -49,6 +46,15 @@ export function createGame(
   return state;
 }
 
+/** Partie en ligne de `places` places, toutes libres sauf celle du créateur, qui engage. */
+export function createOnlineGame(seed: number, places: number, field: Field, difficulty: Difficulty): GameState {
+  const state = createGame(seed, places, field, difficulty);
+  state.players.fill(null);
+  state.active = addPlayer(state, field)!;
+  startService(state);
+  return state;
+}
+
 /** Avance la partie d'un tick. Modifie `state` et renvoie ce qui s'est passé. */
 export function step(state: GameState, commands: readonly Command[]): GameEvent[] {
   const events: GameEvent[] = [];
@@ -59,11 +65,8 @@ export function step(state: GameState, commands: readonly Command[]): GameEvent[
   if (state.phase === 'super') advanceSuper(state, events);
   if (state.phase !== 'service') moveBall(state, events);
   state.players.forEach((player, id) => {
-    const goal = goalOf(state, player, id);
-    if (isChasing(state, id)) chaseStep(player, goal, state.obstacles);
-    else movePlayer(player, goal, hurryOf(state, player, id));
+    if (player) walkPlayer(player, goalOf(state, player, id), hurryOf(state, player, id), state.obstacles);
   });
-  if (state.superShot) blockPlayer(playerAt(state, state.superShot.target), state.obstacles);
   chase(state, events);
   state.tick++;
 
@@ -74,9 +77,9 @@ export function step(state: GameState, commands: readonly Command[]): GameEvent[
   return events;
 }
 
-/** Écart en secondes entre maintenant et l'appui idéal pour ce vol. Négatif : en avance. */
-export function timingOffset(state: GameState, flight: Flight): number {
-  return (state.tick - flight.contactTick) * DT + TIMING.swing;
+/** Écart en secondes entre un appui à ce tick et l'appui idéal pour ce vol. Négatif : en avance. */
+export function timingOffset(tick: number, flight: Flight): number {
+  return (tick - flight.contactTick) * DT + TIMING.swing;
 }
 
 /** Un appui en avance n'est jamais perdu, seulement imprécis. En retard, c'est le sol qui tranche. */
@@ -88,29 +91,31 @@ export function judgeTiming(offset: number, difficulty: Difficulty = 'normal'): 
   return distance <= TIMING.good * timing ? 'good' : 'poor';
 }
 
-function playerAt(state: GameState, id: number): Player {
-  const player = state.players[id];
-  if (!player) throw new Error(`Joueur inconnu : ${id}`);
-  return player;
+/** Qualité d'une frappe demandée maintenant, ou null si elle est refusée. L'essai n'est alors pas gâché. */
+export function judgeStrike(state: GameState, command: Strike): Quality | null {
+  const { active, attemptUsed, difficulty, flight, phase, players, tick } = state;
+  if (command.playerId !== active) return null;
+  if ('target' in command && (command.target === active || !players[command.target])) return null;
+  if (phase !== 'rally' || !flight || attemptUsed) return null;
+  // On engage par une passe, sauf seul en jeu, où l'on s'entraîne au tir.
+  const served = command.kind === 'pass' || (command.kind === 'shot' && isAlone(state));
+  if (flight.kind === 'lift' && !served) return null;
+  // Écarte aussi un appui destiné au vol précédent, arrivé trop tard.
+  const seenAt = command.seenAt ?? tick;
+  if ((seenAt - flight.startTick) * DT < TIMING.ignoreAfterKick) return null;
+  return judgeTiming(timingOffset(seenAt, flight), difficulty);
 }
 
 function applyCommand(state: GameState, command: Command, events: GameEvent[]): void {
-  if (command.playerId !== state.active) return;
-  if ('target' in command && (command.target === state.active || !state.players[command.target])) return;
-
   if (command.kind === 'roll' || command.kind === 'lift') {
-    prepareServe(state, command.kind);
+    if (command.playerId === state.active) prepareServe(state, command.kind);
     return;
   }
 
-  const flight = state.flight;
-  if (state.phase !== 'rally' || !flight || state.attemptUsed) return;
-  // On engage par une passe : un tir demandé trop tôt ne gâche pas l'essai.
-  if (flight.kind === 'lift' && command.kind !== 'pass') return;
-  if ((state.tick - flight.startTick) * DT < TIMING.ignoreAfterKick) return;
-
+  const { flight } = state;
+  const quality = judgeStrike(state, command);
+  if (!quality || !flight) return;
   state.attemptUsed = true;
-  const quality = judgeTiming(timingOffset(state, flight), state.difficulty);
   if (state.tick <= flight.contactTick) {
     state.buffered = { command, quality };
   } else {
@@ -184,6 +189,11 @@ function kick(state: GameState, incoming: Flight, command: Strike, quality: Qual
   const level = DIFFICULTY[state.difficulty];
   const radius = level.spread * spreads[quality] * (1 + PASS_POWER.spread * excess);
   const spread = randomInDisc(state, radius * TOUCHES[touch].spread);
+  if (target !== null) {
+    const { x, z } = playableSpot(playerAt(state, target), { x: ideal.x + spread.x, z: ideal.z + spread.z }, state.obstacles);
+    spread.x = x - ideal.x;
+    spread.z = z - ideal.z;
+  }
   const from = state.ball.p;
   const launch = (to: Vec3) => {
     const aim: Vec3 = { x: to.x + spread.x, y: to.y, z: to.z + spread.z };
@@ -201,11 +211,11 @@ function kick(state: GameState, incoming: Flight, command: Strike, quality: Qual
   let plan: ReceptionPlan | null = null;
   if (target !== null) {
     const receiver = playerAt(state, target);
-    plan = planReception(receiver, state.ball, ideal, hurry);
+    plan = planReception(receiver, state.ball, ideal, hurry, state.obstacles);
     const special = drawSpecial(state, apex);
     if (special && plan.touch === 'foot' && hurry <= SPECIALS.maxHurry) {
       const tailored = launch(aimFor(special, ideal)).velocity;
-      const flourish = planTouch(special, receiver, { p: from, v: tailored }, ideal, hurry);
+      const flourish = planTouch(special, receiver, { p: from, v: tailored }, ideal, hurry, state.obstacles);
       // Un geste incertain ou trop précipité ne vaut pas une frappe du pied.
       if (flourish.strain <= 1 && flourish.contactTicks * DT >= SPECIALS.minFlight) {
         state.ball.v = tailored;
@@ -283,7 +293,7 @@ function chase(state: GameState, events: GameEvent[]): void {
   }
   if (cause === 'shot' && !arrived && tick + path.landing > flight.contactTick + HANG_TICKS) return;
 
-  const chaser = nearestPlayer(players, path);
+  const chaser = nearestPlayer(players, path.points.at(-1)!);
   const reaction = reactionTicks(state.difficulty);
   const { stance, contactTicks, contactPoint } = planChase(playerAt(state, chaser), path, reaction, obstacles);
   setLoose(state, {
@@ -295,9 +305,6 @@ function chase(state: GameState, events: GameEvent[]): void {
   state.active = chaser;
   events.push({ type: 'loose', playerId: chaser, cause });
 }
-
-const isChasing = ({ phase, flight, active }: GameState, id: number): boolean =>
-  phase === 'rally' && flight?.kind === 'loose' && id === active;
 
 /** Geste spécial tenté par le prochain receveur s'il est bien placé, ou null. `apex` : la passe doit retomber dessus. */
 function drawSpecial(state: GameState, apex: number): SpecialTouch | null {
@@ -321,7 +328,7 @@ function moveBall(state: GameState, events: GameEvent[]): void {
   const late = state.phase === 'rally' && state.flight !== null && state.tick >= state.flight.contactTick;
   if (late) collideBody(state.ball, playerAt(state, state.active));
   const lost = !live || state.superShot?.stage === 'dodged';
-  if (lost) for (const player of state.players) collideBody(state.ball, player);
+  if (lost) for (const player of state.players) if (player) collideBody(state.ball, player);
 
   // Un super-tir ne vise pas la poubelle, et finit toujours au sol.
   if (live && state.phase !== 'super' && enteredBin(before, state.ball.p)) {
@@ -338,7 +345,7 @@ function moveBall(state: GameState, events: GameEvent[]): void {
   if (contacts.floor && state.phase !== 'pause') {
     if (state.flight?.kind === 'lift') {
       events.push({ type: 'fumble', playerId: state.active });
-      endRally(state, SERVICE.retrySeconds);
+      suspendRally(state, SERVICE.retrySeconds);
     } else if (!state.bounceUsed && !state.superShot) {
       state.bounceUsed = true;
       events.push({ type: 'bounce' });
@@ -349,21 +356,23 @@ function moveBall(state: GameState, events: GameEvent[]): void {
   }
 }
 
+/** Fin de la série, marquée ou perdue. */
 function endRally(state: GameState, pauseSeconds: number = PLAY.pauseSeconds): void {
-  state.phase = 'pause';
-  state.resumeTick = state.tick + Math.round(pauseSeconds * TICK_RATE);
+  suspendRally(state, pauseSeconds);
   state.pot = 0;
   state.multiplier = 0;
   state.bounceUsed = false;
-  state.flight = null;
-  state.buffered = null;
-  state.attemptUsed = false;
 }
 
 function startService(state: GameState): void {
   state.phase = 'service';
   state.serve = null;
   state.superShot = null;
+  // Les autres sont partis en pleine série : à l'entraînement, il n'y a rien à gagner.
+  if (isAlone(state)) {
+    state.pot = 0;
+    state.multiplier = 0;
+  }
   state.ball = { p: groundSpot(playerAt(state, state.active), SERVICE.restFront), v: { x: 0, y: 0, z: 0 } };
 }
 

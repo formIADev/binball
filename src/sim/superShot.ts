@@ -2,6 +2,7 @@ import { solveLaunch } from './ballistics';
 import { bodyAxis } from './collisions';
 import { BALL, BODY, DT, PLAY, SUPER, TICK_RATE } from './config';
 import { nextRandom } from './rng';
+import { playerAt } from './roster';
 import type { GameEvent, GameState, Player, SuperShot, Touch, Vec3 } from './types';
 
 const FLIGHT_TICKS = Math.round(SUPER.flightSeconds * TICK_RATE);
@@ -18,7 +19,7 @@ const DODGE_SPEED = Math.sqrt(2 * PLAY.acceleration * PLAY.sprint.acceleration *
  */
 export function chargeSuper(state: GameState, target: number, touch: Touch, events: GameEvent[]): void {
   const { active, ball, tick } = state;
-  const { home } = state.players[active]!;
+  const { home } = playerAt(state, active);
   const strikePoint: Vec3 = { x: home.x, y: SUPER.strikeHeight, z: home.z };
   const { velocity, ticks } = solveLaunch(ball.p, strikePoint, Math.max(SUPER.apex, ball.p.y + SUPER.minRise));
   ball.v = velocity;
@@ -28,7 +29,7 @@ export function chargeSuper(state: GameState, target: number, touch: Touch, even
     strikeTick: tick + ticks,
     impactTick: tick + ticks + FLIGHT_TICKS,
     direction: { x: 0, y: 0, z: 0 },
-    stance: { ...state.players[target]!.home },
+    stance: { ...playerAt(state, target).home },
     dodge: drawDodge(state),
     stage: 'charge',
   };
@@ -54,12 +55,12 @@ export function advanceSuper(state: GameState, events: GameEvent[]): void {
     events.push({ type: 'superStrike', playerId: shot.shooter, target: shot.target });
   }
   if (shot.dodge && state.tick === shot.impactTick - LEAP_TICKS) {
-    leap(state.players[shot.target]!, shot, shot.dodge);
+    leap(playerAt(state, shot.target), shot, shot.dodge);
   }
   if (state.tick === shot.impactTick) {
     const outcome = shot.dodge ? 'dodged' : 'hit';
     shot.stage = outcome;
-    if (outcome === 'hit') push(state.players[shot.target]!.v, shot.direction, SUPER.knockSpeed);
+    if (outcome === 'hit') push(playerAt(state, shot.target).v, shot.direction, SUPER.knockSpeed);
     events.push({ type: 'superImpact', playerId: shot.target, outcome });
   }
   if (shot.stage === 'hit' && state.tick === shot.impactTick + DIG_TICKS) push(state.ball.v, shot.direction, -SUPER.dropSpeed);
@@ -67,8 +68,8 @@ export function advanceSuper(state: GameState, events: GameEvent[]): void {
 
 /** Vise le ventre de la cible, là où elle se trouve. */
 function strike(state: GameState, shot: SuperShot): void {
-  const { ball, players } = state;
-  const target = players[shot.target]!;
+  const { ball } = state;
+  const target = playerAt(state, shot.target);
   const body = bodyAxis(target);
   const dx = body.x - ball.p.x;
   const dz = body.z - ball.p.z;
@@ -104,7 +105,7 @@ export function moveSuperBall({ ball, players, superShot: shot, tick }: GameStat
     return true;
   }
   if (shot.stage !== 'hit' || tick >= shot.impactTick + DIG_TICKS) return false;
-  const target = players[shot.target]!;
+  const target = playerAt({ players }, shot.target);
   const body = bodyAxis(target);
   ball.p.x = body.x - shot.direction.x * TOUCHING;
   ball.p.z = body.z - shot.direction.z * TOUCHING;

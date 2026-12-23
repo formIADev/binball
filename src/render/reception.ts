@@ -3,13 +3,17 @@ import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilde
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Scene } from '@babylonjs/core/scene';
+import carpetArm from '../assets/textures/carpet-arm.webp';
+import carpetPhoto from '../assets/textures/carpet-color.webp';
+import carpetNormal from '../assets/textures/carpet-normal.webp';
 import { ROOM } from '../sim/config';
 import { HALLWAY, type Obstacle } from '../sim/field';
-import { chair, type Materials } from './furniture';
+import { chair, plaster, type Materials } from './furniture';
 import { light, surface } from './palette';
+import { REALISTIC } from './realism';
 import type { Stage } from './scene';
 import { createKit, type Kit, type Triple } from './shapes';
-import { carpet, painted, relief, speckle, tile } from './textures';
+import { carpet, dressWithPhotos, painted, relief, speckle, tile } from './textures';
 
 /** La pièce se prolonge derrière la caméra. */
 const NEAR = -10;
@@ -20,6 +24,9 @@ const TOP = 3.9;
 /** Fond du couloir, derrière le mur du fond de la pièce. */
 const HALL = { left: -1.45, right: 1.3, top: 2.62, end: 7 } as const;
 const CARPET_METERS = 2;
+/** La photo de moquette couvre cette longueur, et sa teinte vient d'ici. */
+const CARPET_PHOTO_METERS = 0.9;
+const CARPET_TINT = '#d6cbbd';
 
 /** Murs de gauche et de droite. */
 const LEFT = HALLWAY.leftWall.max.x;
@@ -60,6 +67,7 @@ export function buildReception({ scene, shadows }: Stage, m: Materials): void {
   const { kit, finish } = createKit(scene);
   const wall = surface(scene, '#ffffff', { roughness: 0.95 });
   wall.name = 'paint';
+  if (REALISTIC) plaster(wall);
   const paints: Paints = {
     wall,
     strip: light(scene, '#f7f9ff', 2.6),
@@ -410,10 +418,14 @@ function buildFloor(scene: Scene): void {
   const [width, depth] = [2 * ROOM.halfX, HALL.end - NEAR];
   const floor = CreateGround('carpet', { width, height: depth }, scene);
   floor.position.z = (HALL.end + NEAR) / 2;
-  const pile = surface(scene, '#ffffff', { roughness: 1 });
+  const pile = surface(scene, REALISTIC ? CARPET_TINT : '#ffffff', { roughness: 1 });
   pile.name = 'carpet';
-  pile.albedoTexture = tile(painted(scene, 'carpet', 1024, 1024, carpet), width, depth, CARPET_METERS);
-  pile.bumpTexture = tile(relief(scene, 'carpet-relief', 512, 1.6, speckle(16000, 1.5)), width, depth, 1);
+  if (REALISTIC) {
+    dressWithPhotos(pile, { color: carpetPhoto, normal: carpetNormal, arm: carpetArm }, width, depth, CARPET_PHOTO_METERS);
+  } else {
+    pile.albedoTexture = tile(painted(scene, 'carpet', 1024, 1024, carpet), width, depth, CARPET_METERS);
+    pile.bumpTexture = tile(relief(scene, 'carpet-relief', 512, 1.6, speckle(16000, 1.5)), width, depth, 1);
+  }
   floor.material = pile;
   floor.receiveShadows = true;
   floor.freezeWorldMatrix();

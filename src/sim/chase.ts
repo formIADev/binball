@@ -1,9 +1,8 @@
 import { integrate } from './ballistics';
-import { blockPlayer, bodyAxis, enteredBin, resolveCollisions } from './collisions';
+import { enteredBin, resolveCollisions } from './collisions';
 import { BALL, BIN, CHASE, DIFFICULTY, TICK_RATE } from './config';
 import type { Obstacle } from './field';
-import { flatDistance } from './math';
-import { movePlayer, stanceFor, strain } from './receive';
+import { stanceFor, strain, walkPlayer } from './receive';
 import type { Ball, Difficulty, Player, Vec3 } from './types';
 
 const LONGEST = 5 * TICK_RATE;
@@ -41,13 +40,6 @@ export function foresee({ p, v }: Ball, obstacles: readonly Obstacle[], bounce: 
     landing = points.length;
   }
   return { points, landing: landing || points.length };
-}
-
-/** Joueur le plus proche de l'endroit où le ballon sera perdu. */
-export function nearestPlayer(players: readonly Player[], { points }: LoosePath): number {
-  const end = points.at(-1)!;
-  const gaps = players.map(({ p }) => flatDistance(p, end));
-  return gaps.indexOf(Math.min(...gaps));
 }
 
 export interface ChasePlan {
@@ -94,23 +86,8 @@ export function planChase(player: Player, { points, landing }: LoosePath, reacti
 function attempt(player: Player, contactPoint: Vec3, contactTicks: number, reaction: number, obstacles: readonly Obstacle[]): ChasePlan {
   const stance = chaseStance(player, contactPoint);
   const runner: Player = { home: player.home, p: { ...player.p }, v: { ...player.v } };
-  for (let i = 0; i < contactTicks; i++) chaseStep(runner, i < reaction ? runner.p : stance, obstacles);
+  for (let i = 0; i < contactTicks; i++) walkPlayer(runner, i < reaction ? runner.p : stance, 1, obstacles);
   return { stance, contactTicks, contactPoint, strain: strain(runner.p, 'stretch', contactPoint) };
-}
-
-/** Avance d'un tick un joueur qui court après le ballon, sans traverser les meubles. */
-export function chaseStep(player: Player, goal: Vec3, obstacles: readonly Obstacle[]): void {
-  const { p, v } = player;
-  const start = bodyAxis(player);
-  movePlayer(player, goal, 1);
-  const moved = bodyAxis(player);
-  const free = { p: { ...p }, v: { ...v } };
-  blockPlayer(player, obstacles);
-  // Repoussé de plus que son pas : une passe l'avait déjà amené dans ce meuble, l'en sortir d'un coup se verrait.
-  if (flatDistance(p, free.p) > flatDistance(moved, start)) {
-    Object.assign(p, free.p);
-    Object.assign(v, free.v);
-  }
 }
 
 /** Place à prendre : ni dans la poubelle, ni dans les meubles qui entourent le terrain. */

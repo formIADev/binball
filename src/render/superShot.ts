@@ -1,7 +1,8 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { bodyAxis } from '../sim/collisions';
-import { DT, SUPER } from '../sim/config';
+import { bodyAxis, slideTo } from '../sim/collisions';
+import { BODY, DT, SUPER } from '../sim/config';
+import type { Obstacle, Place } from '../sim/field';
 import { clamp, smooth } from '../sim/math';
 import type { GameState, SuperShot, Vec3 } from '../sim/types';
 import type { ArmPose, Poser, Side } from './pose';
@@ -53,6 +54,10 @@ const TARGET = {
 } as const;
 /** Hauteur du bassin quand elle est assise par terre. */
 const SEAT = 0.16;
+/** Place à garder derrière elle : assise, elle se penche en arrière, mains au sol. */
+const SEAT_ROOM = 0.5;
+/** Place d'un pied lancé en arrière. */
+const FOOT_ROOM = 0.12;
 
 const UP = Vector3.Up();
 /** Avancement entre deux instants, adouci aux deux bouts. */
@@ -61,6 +66,12 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Somme de vecteurs, chacun multiplié par son poids. */
 const sum = (...parts: readonly (readonly [Vector3, number])[]) =>
   parts.reduce((total, [vector, scale]) => total.addInPlace(vector.scale(scale)), Vector3.Zero());
+
+/** Où arrive un geste parti de `from` vers `to`, sans traverser les meubles. La hauteur ne change pas. */
+function reachPast(from: Place, to: Vector3, radius: number, obstacles: readonly Obstacle[]): Vector3 {
+  const { x, z } = slideTo(from, to, radius, obstacles);
+  return new Vector3(x, to.y, z);
+}
 
 /** Secondes de jeu depuis la frappe. Négatif pendant l'élan. */
 export const sinceStrike = ({ tick }: GameState, shot: SuperShot): number => (tick - shot.strikeTick) * DT;
@@ -89,11 +100,11 @@ export function poseSuper(rig: SuperRig, state: GameState, id: number, spot: Vec
   const shot = state.superShot;
   if (!shot) return null;
   const direction = superDirection(state, shot);
-  if (id === shot.shooter) return poseShooter(rig, state.players[id]!.home, direction, sinceStrike(state, shot));
+  if (id === shot.shooter) return poseShooter(rig, state.players[id]!.home, direction, sinceStrike(state, shot), state.obstacles);
   if (id !== shot.target) return null;
   if (shot.stage === 'hit') {
     const left = state.phase === 'pause' ? (state.resumeTick - state.tick) * DT : Infinity;
-    return poseVictim(rig, direction, sinceImpact(state, shot), left);
+    return poseVictim(rig, direction, sinceImpact(state, shot), left, state.obstacles);
   }
   const { home } = state.players[id]!;
   const moved = new Vector3(spot.x - home.x, 0, spot.z - home.z);
@@ -101,7 +112,7 @@ export function poseSuper(rig: SuperRig, state: GameState, id: number, spot: Vec
 }
 
 /** Recule, arme sa jambe loin derrière lui, s'élance et frappe en l'air, face à sa cible. */
-function poseShooter(rig: SuperRig, home: Vec3, ahead: Vector3, t: number): SuperPose | null {
+function poseShooter(rig: SuperRig, home: Vec3, ahead: Vector3, t: number, obstacles: readonly Obstacle[]): SuperPose | null {
   const { root, body, poser, build } = rig;
   const weight = during(t, SHOOTER.settle) * (1 - during(t, SHOOTER.recover));
   if (weight === 0) return null;
@@ -119,12 +130,13 @@ function poseShooter(rig: SuperRig, home: Vec3, ahead: Vector3, t: number): Supe
   face(rig, ahead, weight, twist);
   const behind = mix(mix(RUN_UP, STRIKE_FROM, during(t, SHOOTER.rush)), CARRIED_TO, follow);
   const leap = LEAP.height * Math.max(0, 1 - (t / LEAP.seconds) ** 2);
-  const place = new Vector3(home.x, leap, home.z).subtractInPlace(ahead.scale(behind));
+  // Un meuble derrière lui : il prend son élan le long.
+  const place = reachPast(home, new Vector3(home.x, leap, home.z).subtractInPlace(ahead.scale(behind)), BODY.girth, obstacles);
   slide(body, root.rotation.y, place.subtract(body.getAbsolutePosition()).scaleInPlace(weight));
 
   const right = Vector3.Cross(UP, ahead);
   const leg = poser.leg('R');
-  const armed = leg.hip.add(sum([ahead, -0.6], [UP, -0.1], [right, 0.12]));
+  const armed = reachPast(leg.hip, leg.hip.add(sum([ahead, -0.6], [UP, -0.1], [right, 0.12])), FOOT_ROOM, obstacles);
   const ball = new Vector3(home.x, SUPER.strikeHeight, home.z);
   const contact = ball.subtract(ahead.scale(build.ankle.back)).subtractInPlace(UP.scale(build.ankle.below));
   const high = leg.hip.add(sum([ahead, 0.72], [UP, 0.2], [right, -0.12]));
@@ -135,7 +147,7 @@ function poseShooter(rig: SuperRig, home: Vec3, ahead: Vector3, t: number): Supe
   poser.bendLeg('R', Vector3.Lerp(leg.ankle, foot, weight * Math.max(arm, whip)), knee, true);
 
   const under = poser.leg('L');
-  const trail = under.hip.add(sum([ahead, mix(0.12, -0.36, whip)], [right, -0.06]));
+  const trail = reachPast(under.hip, under.hip.add(sum([ahead, mix(0.12, -0.36, whip)], [right, -0.06])), FOOT_ROOM, obstacles);
   // En l'air, elle se replie sous lui.
   trail.y = sole + 1.5 * leap;
   poser.bendLeg('L', Vector3.Lerp(under.ankle, trail, weight * arm), ahead, leap > 0.05);
@@ -198,7 +210,7 @@ function poseDodger(rig: SuperRig, incoming: Vector3, moved: Vector3, t: number,
 }
 
 /** Pliée en deux sur le ballon et projetée en arrière, elle tombe assise, puis se relève avant le service. */
-function poseVictim(rig: SuperRig, incoming: Vector3, t: number, left: number): SuperPose {
+function poseVictim(rig: SuperRig, incoming: Vector3, t: number, left: number, obstacles: readonly Obstacle[]): SuperPose {
   const { root, body, poser } = rig;
   const toward = incoming.scale(-1);
   const right = Vector3.Cross(UP, toward);
@@ -212,8 +224,11 @@ function poseVictim(rig: SuperRig, incoming: Vector3, t: number, left: number): 
   body.rotation.y *= weight;
   body.rotation.x = mix(0.4 * fold, -0.45, fall) * weight;
   const hips = Vector3.Center(poser.leg('L').hip, poser.leg('R').hip);
-  const base = root.getAbsolutePosition();
-  const seat = base.subtract(toward.scale(mix(0.2 * fold, 0.32, fall)));
+  const axis = root.getAbsolutePosition();
+  const behind = axis.subtract(toward.scale(mix(0.2 * fold, 0.32, fall)));
+  // Projetée contre un meuble, elle tombe assise devant.
+  const seat = reachPast(axis, behind, mix(BODY.girth, SEAT_ROOM, fall), obstacles);
+  const base = axis.add(seat).subtractInPlace(behind);
   seat.y = mix(standing.y + 0.06 * fold, SEAT, fall);
   slide(body, root.rotation.y, Vector3.Lerp(standing, seat, weight).subtractInPlace(hips));
 

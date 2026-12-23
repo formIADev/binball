@@ -1,5 +1,7 @@
 # Personnages
 
+## Rendu stylisé (`?stylise`)
+
 Modèles et animations de [Quaternius](https://quaternius.com), sous licence [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (domaine public). Ils viennent des packs [Ultimate Modular Men](https://quaternius.com/packs/ultimatemodularcharacters.html) et [Ultimate Modular Women](https://quaternius.com/packs/ultimatemodularwomen.html), récupérés sur Poly Pizza :
 
 | Fichier | Modèles d'origine |
@@ -9,11 +11,22 @@ Modèles et animations de [Quaternius](https://quaternius.com), sous licence [CC
 
 Modifications : pièces réunies sur un seul squelette par fichier, pièces et matériaux renommés, animations inutiles retirées. `cheer` est l'animation `Wave` d'origine, avec le bras levé copié en miroir de l'autre côté.
 
-## Personnage réaliste
+## Rendu réaliste
 
-`realistic.glb` vient de la bibliothèque [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) : modèle `Female_Adult_03`, animation d'attente `f_idle_neutral_01`.
+Avatars de la bibliothèque [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), sous licence MIT :
 
-Modifications : squelette réorganisé et renommé comme celui des autres personnages, os du visage fondus dans la tête, textures réduites, brillance recalculée à partir de la carte spéculaire. Les animations autres que l'attente sont celles de `women.glb`, transférées sur ce squelette.
+| Fichier | Avatar d'origine |
+|---|---|
+| `orange.glb` | `Male_Adult_06` |
+| `yellow.glb` | `Business_Female_01` |
+| `teal.glb` | `Male_Adult_09`, motif du t-shirt effacé |
+| `violet.glb` | `Female_Adult_03` |
+| `white.glb` | `Male_Adult_12` |
+| `blue.glb` | `Male_Adult_08` |
+
+Modifications, faites par `tools/characters.py` : squelette réorganisé et renommé comme celui des autres personnages, os du visage fondus dans la tête, os ajoutés pour les cheveux et le bas des vêtements, hauts teints à la couleur du joueur, textures réduites, brillance recalculée à partir de la carte spéculaire.
+
+`animations.glb` leur est commun. Les attentes viennent de Rocketbox (`f_idle_neutral_01` et `m_idle_neutral_01`), les autres animations de `women.glb`, transférées sur ce squelette. `realistic.glb` est le premier essai, sur `Female_Adult_03` : le jeu ne s'en sert plus.
 
 > MIT License
 >

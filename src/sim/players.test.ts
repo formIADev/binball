@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COUNTS, SPEEDS } from '../game/settings';
-import { bodyAxis, resolveCollisions } from './collisions';
-import { BALL, BIN, DT, PASS_POWER, PASSES, PLAY, ROOM } from './config';
-import { HALLWAY, OPEN_FIELD } from './field';
+import { bodyAxis, resolveCollisions, slideTo } from './collisions';
+import { BALL, BIN, BODY, DT, PASS_POWER, PASSES, PLAY, ROOM, TICK_RATE } from './config';
+import { HALLWAY, OPEN_FIELD, type Obstacle, type Place } from './field';
+import { flatDistance } from './math';
+import { strain } from './receive';
 import { nextRandom } from './rng';
-import { createGame } from './step';
+import { createGame, step } from './step';
 import { advance, FIELD_CASES, has, kickOff, strike, SWING } from './testing';
-import type { PassStyle } from './types';
+import type { Command, PassStyle } from './types';
 
 const styles = Object.keys(PASSES) as PassStyle[];
+
+/** Distance au sol d'un point à un meuble, nulle à l'intérieur. */
+const gapTo = ({ x, z }: Place, { min, max }: Obstacle) =>
+  Math.hypot(Math.max(min.x - x, 0, x - max.x), Math.max(min.z - z, 0, z - max.z));
 
 describe.each(FIELD_CASES)('%s, à %i joueurs', (_name, count, field) => {
   const ids = Array.from({ length: count }, (_, id) => id);
@@ -17,13 +23,14 @@ describe.each(FIELD_CASES)('%s, à %i joueurs', (_name, count, field) => {
   it('répartit les joueurs autour de la poubelle, sans cacher le ballon à la caméra', () => {
     const { players } = createGame(1, count, field);
     expect(players).toHaveLength(count);
-    for (const { home } of players) {
+    for (const { home } of players.map((player) => player!)) {
       if (field === OPEN_FIELD) expect(Math.hypot(home.x, home.z)).toBeCloseTo(PLAY.circleRadius);
       if (home.z < -1) expect(Math.abs(home.x)).toBeGreaterThan(0.6);
       // Ni dans un meuble, ni collé contre lui.
-      for (const { min, max } of field.obstacles) {
-        const gap = Math.hypot(Math.max(min.x - home.x, 0, home.x - max.x), Math.max(min.z - home.z, 0, home.z - max.z));
-        expect(gap).toBeGreaterThan(0.3);
+      for (const obstacle of field.obstacles) {
+        expect(gapTo(home, obstacle)).toBeGreaterThan(0.3);
+        // Debout à sa place, il n'est pas déjà arrêté par un meuble.
+        expect(gapTo(bodyAxis({ p: home }), obstacle)).toBeGreaterThan(BODY.girth);
       }
     }
   });
@@ -75,6 +82,64 @@ describe.each(FIELD_CASES)('%s, à %i joueurs', (_name, count, field) => {
     }
   });
 
+  it('aucun joueur ne traverse un meuble, quoi qu’il fasse, et chacun revient à sa place', () => {
+    const dice = { rng: 9 };
+    const pick = (size: number) => Math.floor(nextRandom(dice) * size);
+    const state = createGame(5, count, field);
+    let closest = Infinity;
+    const play = (commands: Command[] = []) => {
+      step(state, commands);
+      for (const player of state.players) for (const obstacle of field.obstacles) closest = Math.min(closest, gapTo(bodyAxis(player!), obstacle));
+    };
+    let kicks = 0;
+    let early = 0;
+    while (kicks < 400) {
+      const { active: playerId, flight, phase, tick } = state;
+      if (phase === 'service') {
+        // Laissés tranquilles, ils ont le temps de rentrer, même gênés par un meuble.
+        for (let i = 0; i < 3 * TICK_RATE; i++) play();
+        for (const { home, p } of state.players.map((player) => player!)) expect(flatDistance(home, p)).toBeLessThan(0.01);
+        play([{ playerId, kind: 'roll' }, { playerId, kind: 'lift' }]);
+        while (state.phase === 'service') play();
+      } else if (phase === 'rally' && flight && tick === flight.contactTick - SWING - early) {
+        const target = (playerId + 1 + pick(count - 1)) % count;
+        const draw = flight.kind === 'lift' ? 1 : nextRandom(dice);
+        play([
+          draw < 0.1 ? { playerId, kind: 'shot' }
+            : draw < 0.2 ? { playerId, kind: 'super', target }
+              : { playerId, kind: 'pass', target, style: styles[pick(styles.length)]!, power: nextRandom(dice) },
+        ]);
+        kicks++;
+        early = pick(25);
+      } else {
+        play();
+      }
+    }
+    // À un arrondi près.
+    expect(closest).toBeGreaterThan(BODY.girth - 1e-6);
+    // Le jeu les y amène vraiment.
+    if (field !== OPEN_FIELD) expect(closest).toBeLessThan(BODY.girth + 1e-3);
+  });
+
+  it('une passe bien trop courte se sauve presque toujours, même entre deux meubles', () => {
+    let missed = 0;
+    let passes = 0;
+    for (const [from, to] of pairs) {
+      for (const power of [0, 0.15]) {
+        for (let seed = 0; seed < 12; seed++) {
+          const state = createGame(seed, count, field);
+          state.active = from;
+          kickOff(state, to, styles[seed % styles.length], power);
+          const { contactTick, reception } = state.flight!;
+          advance(state, () => state.tick === contactTick);
+          passes++;
+          if (strain(state.players[to]!.p, reception!.touch, state.ball.p) > 1) missed++;
+        }
+      }
+    }
+    expect(missed / passes).toBeLessThan(0.08);
+  });
+
   it('une longue suite de bonnes passes reste jouable', () => {
     const dice = { rng: 42 };
     const state = createGame(3, count, field);
@@ -117,6 +182,16 @@ it('laisse le temps de réagir à l’anneau, même en vitesse rapide', () => {
 describe('meubles', () => {
   const { counter } = HALLWAY;
   const over = (counter.min.x + counter.max.x) / 2;
+
+  it('on glisse le long d’un meuble, sans ressortir de l’autre côté', () => {
+    const from = { x: counter.max.x + 1, z: 2 };
+    const { x, z } = slideTo(from, { x: counter.min.x - 1, z: 3 }, BODY.girth, [counter]);
+    expect(x).toBeCloseTo(counter.max.x + BODY.girth);
+    expect(z).toBeCloseTo(3);
+    const free = slideTo(from, { x: 0, z: 1 }, BODY.girth, [counter]);
+    expect(free.x).toBeCloseTo(0);
+    expect(free.z).toBeCloseTo(1);
+  });
 
   it('un ballon qui tombe sur le comptoir est perdu, et rebondit dessus', () => {
     const ball = { p: { x: over, y: counter.max.y + BALL.radius - 0.02, z: 2 }, v: { x: 0, y: -3, z: 0 } };

@@ -59,12 +59,9 @@ describe.each(FIELD_CASES)('tir manqué %s, à %i joueurs', (_name, count, field
 
       const chaser = state.players[state.active]!;
       const from = { ...chaser.p };
-      let outside = !inside(chaser, field);
       const { contactTick, contactPoint } = state.flight!;
       advance(state, () => {
-        const now = !inside(chaser, field);
-        if (outside) expect(now).toBe(true);
-        outside = now;
+        expect(inside(chaser, field)).toBe(false);
         return state.phase === 'pause' || state.tick === contactTick;
       });
       // Tombé net après avoir effleuré le rebord.
@@ -89,9 +86,9 @@ it('un joueur ne saute jamais d’un endroit à l’autre, même gêné par un m
       // Passe que personne ne joue : le ballon tombe près du receveur, parfois tout contre un meuble.
       const state = createGame(seed, count, HALLWAY_FIELD);
       kickOff(state, 1 + (seed % (count - 1)));
-      let before = state.players.map(bodyAxis);
+      let before = state.players.map((player) => bodyAxis(player!));
       advance(state, () => {
-        const now = state.players.map(bodyAxis);
+        const now = state.players.map((player) => bodyAxis(player!));
         now.forEach(({ x, z }, id) => {
           furthest = Math.max(furthest, Math.hypot(x - before[id]!.x, z - before[id]!.z));
         });

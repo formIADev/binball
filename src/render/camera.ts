@@ -13,8 +13,15 @@ export interface CameraRig {
   react(event: GameEvent): void;
   /** `seconds` est du temps réel : la caméra ne subit pas le ralenti. */
   update(state: GameState, ball: Vec3, seconds: number): void;
-  /** Position à l'écran, en pixels CSS, d'un point du monde. */
-  toScreen(x: number, y: number, z: number): { x: number; y: number };
+  toScreen(x: number, y: number, z: number): ScreenPoint;
+}
+
+/** Position à l'écran, en pixels CSS, d'un point du monde. */
+export interface ScreenPoint {
+  x: number;
+  y: number;
+  /** Derrière la caméra, `x` et `y` n'ont pas de sens. */
+  ahead: boolean;
 }
 
 interface Framing {
@@ -72,7 +79,7 @@ const HALF_WIDTH = MIN_ASPECT * Math.tan(LANDSCAPE_FOV / 2);
 const CENTER: Vec3 = { x: 0, y: PLAY.kickHeight, z: 0 };
 
 /** Quand des joueurs sont au premier plan, la caméra recule pour les garder dans l'image. */
-const stepBack = (view: View, { players }: GameState) => view.stepBack.rate * Math.max(0, view.stepBack.from - Math.min(...players.map(({ home }) => home.z)));
+const stepBack = (view: View, { players }: GameState) => view.stepBack.rate * Math.max(0, view.stepBack.from - Math.min(...players.map((player) => player?.home.z ?? Infinity)));
 
 /**
  * Plan de jeu : glisse vers l'action sans jamais sortir un joueur du cadre. La caméra
@@ -203,8 +210,10 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
 
     toScreen(x, y, z) {
       const viewport = camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
-      const point = Vector3.Project(new Vector3(x, y, z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), viewport);
-      return { x: point.x, y: point.y };
+      const world = new Vector3(x, y, z);
+      const point = Vector3.Project(world, Matrix.IdentityReadOnly, scene.getTransformMatrix(), viewport);
+      const { z: depth } = Vector3.TransformCoordinates(world, scene.getViewMatrix());
+      return { x: point.x, y: point.y, ahead: depth > camera.minZ };
     },
   };
 }

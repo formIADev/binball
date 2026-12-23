@@ -17,6 +17,8 @@ export interface Stage {
   scene: Scene;
   /** Ajoute un personnage ou un objet de jeu : ombre portée, et lampes qui le détachent du décor. */
   cast(mesh: AbstractMesh): void;
+  /** Retire un objet des lampes déjà comptées dans sa lumière calculée. `direct` : le plafonnier l'éclaire encore. */
+  prelight(mesh: AbstractMesh, direct: boolean): void;
   /** Règle toutes les lampes sur l'ambiance d'un lieu. */
   illuminate(atmosphere: Atmosphere): void;
   shadows: ShadowGenerator;
@@ -39,15 +41,23 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   // Presque à la verticale : l'ombre du ballon indique sa position au sol.
   const ceiling = new DirectionalLight('ceiling', new Vector3(-0.12, -1, 0.14), scene);
   ceiling.position = new Vector3(0, 8, 0);
+  // La hauteur de la pièce, pas la portée de la caméra : étalée sur des kilomètres, la précision des ombres perdait
+  // tout ce qui se trouve à moins de 50 cm du sol, dont le ballon.
+  ceiling.shadowMinZ = -2.5;
+  ceiling.shadowMaxZ = 10.5;
 
   const shadows = new ShadowGenerator(2048, ceiling);
   if (REALISTIC) {
     // Nette au contact du sol, de plus en plus floue en s'éloignant de l'objet.
     shadows.useContactHardeningShadow = true;
-    shadows.contactHardeningLightSizeUVRatio = 0.04;
+    // Plus grande, elle diluerait l'ombre du ballon quand il est haut : c'est elle qui dit où il va tomber.
+    shadows.contactHardeningLightSizeUVRatio = 0.005;
   } else {
     shadows.usePercentageCloserFiltering = true;
   }
+  // Quatre centimètres, et un peu plus sur les surfaces rasantes : sans quoi les objets se feraient de l'ombre à eux-mêmes.
+  shadows.bias = 0.003;
+  shadows.normalBias = 0.02;
   shadows.setDarkness(0);
 
   // Réservées aux joueurs et aux objets de jeu.
@@ -79,6 +89,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
         lamp.range = plan.range;
         lamp.position.set(...plan.position);
       });
+    },
+    prelight(mesh, direct) {
+      for (const lamp of [ambient, ...lamps, ...(direct ? [] : [ceiling])]) lamp.excludedMeshes.push(mesh);
     },
     cast(mesh) {
       shadows.addShadowCaster(mesh, false);

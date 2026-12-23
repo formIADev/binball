@@ -1,6 +1,6 @@
 import { BALL, BIN, BODY, ROOM } from './config';
-import type { Obstacle } from './field';
-import { awayFromBin, clamp } from './math';
+import type { Obstacle, Place } from './field';
+import { awayFromBin, clamp, flatDistance } from './math';
 import type { Ball, Player, Vec3 } from './types';
 
 export interface Contacts {
@@ -71,26 +71,61 @@ function collideGround(ball: Ball, inside: boolean): boolean {
   return !inside;
 }
 
-/** Un joueur projeté, qui esquive ou qui court après le ballon s'arrête contre les meubles et les murs. */
-export function blockPlayer(player: Player, obstacles: readonly Obstacle[]): void {
-  const { p, v } = player;
-  const { radius } = BODY;
-  let body = bodyAxis(player);
+/**
+ * Écarte un point du sol des meubles et des murs, à `radius` au moins. Il ressort par le côté le plus proche.
+ * Renvoie `point` lui-même s'il est déjà libre.
+ */
+export function clearOf(point: Place, radius: number, obstacles: readonly Obstacle[]): Place {
+  let { x, z } = point;
+  let touched = false;
   for (const { min, max } of obstacles) {
-    const inside = body.x > min.x - radius && body.x < max.x + radius && body.z > min.z - radius && body.z < max.z + radius;
-    if (!inside) continue;
-    const exits = [
-      { axis: 'x', to: min.x - radius },
-      { axis: 'x', to: max.x + radius },
-      { axis: 'z', to: min.z - radius },
-      { axis: 'z', to: max.z + radius },
-    ] as const;
-    const depth = ({ axis, to }: (typeof exits)[number]) => Math.abs(body[axis] - to);
-    const exit = exits.reduce((best, next) => (depth(next) < depth(best) ? next : best));
-    p[exit.axis] += exit.to - body[exit.axis];
-    v[exit.axis] = 0;
-    body = bodyAxis(player);
+    if (x <= min.x - radius || x >= max.x + radius || z <= min.z - radius || z >= max.z + radius) continue;
+    const dx = x - Math.min(max.x, Math.max(min.x, x));
+    const dz = z - Math.min(max.z, Math.max(min.z, z));
+    const gap = Math.hypot(dx, dz);
+    if (gap >= radius) continue;
+    touched = true;
+    if (gap > 0) {
+      x += dx * (radius / gap - 1);
+      z += dz * (radius / gap - 1);
+      continue;
+    }
+    const exits = [min.x - radius - x, max.x + radius - x, min.z - radius - z, max.z + radius - z];
+    const nearest = exits.reduce((best, exit) => (Math.abs(exit) < Math.abs(best) ? exit : best));
+    if (exits.indexOf(nearest) < 2) x += nearest;
+    else z += nearest;
   }
+  return touched ? { x, z } : point;
+}
+
+/** Bien plus court que l'épaisseur d'un meuble : aucun pas ne passe de l'autre côté. */
+const SLIDE_STEP = 0.05;
+
+/** Va de `from` vers `to` en glissant le long des meubles et des murs, sans jamais les traverser. */
+export function slideTo(from: Place, to: Place, radius: number, obstacles: readonly Obstacle[]): Place {
+  const steps = Math.ceil(flatDistance(from, to) / SLIDE_STEP);
+  let at = from;
+  for (let i = 0; i < steps; i++) at = clearOf({ x: at.x + (to.x - from.x) / steps, z: at.z + (to.z - from.z) / steps }, radius, obstacles);
+  return at;
+}
+
+/** Un joueur s'arrête contre les meubles et les murs, ou glisse le long. */
+export function blockPlayer({ p, v }: Player, obstacles: readonly Obstacle[]): void {
+  // À l'arrêt, il n'a pas pu en approcher un. C'est le cas le plus fréquent, et les prévisions simulent beaucoup de pas.
+  if (v.x === 0 && v.z === 0) return;
+  const body = bodyAxis({ p });
+  const free = clearOf(body, BODY.girth, obstacles);
+  if (free === body) return;
+  const { x, z } = awayFromBin(free, -BODY.offset);
+  const push = flatDistance({ x, z }, p);
+  // Déjà tout contre : l'écart n'est qu'un arrondi.
+  if (push === 0) return;
+  const normal = { x: (x - p.x) / push, z: (z - p.z) / push };
+  const approach = Math.min(0, v.x * normal.x + v.z * normal.z);
+  v.x -= normal.x * approach;
+  v.z -= normal.z * approach;
+  p.x = x;
+  p.z = z;
 }
 
 /** Repousse le ballon hors d'un meuble. Vrai s'il est tombé dessus. */

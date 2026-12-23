@@ -46,7 +46,10 @@ export const BALL = {
 export const BODY = {
   /** Le corps se tient en retrait du point de frappe, à la portée du pied. */
   offset: 0.72,
+  /** Pour le ballon, qui passe entre les bras et le corps. */
   radius: 0.17,
+  /** Pour les meubles et les murs : épaules et bras compris. */
+  girth: 0.27,
   height: 1.75,
   /** Le ballon s'amortit sur le corps plus qu'il n'y rebondit. */
   bounce: 0.25,

@@ -1,5 +1,5 @@
-/** Essai de rendu réaliste, activé en ajoutant `?realiste` à l'adresse du jeu. */
-export const REALISTIC = new URLSearchParams(window.location.search).has('realiste');
+/** Rendu réaliste. L'ancien rendu, façon dessin animé, s'obtient en ajoutant `?stylise` à l'adresse du jeu. */
+export const REALISTIC = !new URLSearchParams(globalThis.location?.search).has('stylise');
 
 export interface Glow {
   color: string;
@@ -79,7 +79,7 @@ const NEUTRAL: RoomAtmosphere = {
 export const ATMOSPHERE = REALISTIC ? NEUTRAL : STYLIZED;
 
 /** Lumière blanche de bureaux en journée, réchauffée sous le comptoir. */
-export const RECEPTION_ATMOSPHERE: Atmosphere = {
+const RECEPTION: Atmosphere = {
   ambient: { color: '#f3f5fc', ground: '#dcd5ca', intensity: 0.86 },
   ceiling: { color: '#fff5e8', intensity: 2.2 },
   front: { color: '#fff1e2', intensity: 1.3 },
@@ -93,3 +93,17 @@ export const RECEPTION_ATMOSPHERE: Atmosphere = {
   contrast: 1.1,
   vignette: [0.05, 0.05, 0.06],
 };
+
+/** Les murs et le sol ont leur lumière calculée : ces lampes n'éclairent plus que les joueurs et les meubles, presque tous blancs. */
+const RECEPTION_NEUTRAL: Atmosphere = {
+  ...RECEPTION,
+  ambient: { color: '#f3f5fc', ground: '#b5aca0', intensity: 0.54 },
+  front: { color: '#fff1e2', intensity: 1.5 },
+  lamps: [
+    { color: '#ffb066', intensity: 3, range: 4, position: [-1.1, 0.6, 2.4] },
+    { color: '#f1f6ff', intensity: 3, range: 6, position: [-0.2, 2.6, 2] },
+    { color: '#fff3e2', intensity: 2, range: 6, position: [-2.5, 2.6, 1] },
+  ],
+};
+
+export const RECEPTION_ATMOSPHERE = REALISTIC ? RECEPTION_NEUTRAL : RECEPTION;

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DT, PASS_POWER } from '../sim/config';
-import { createGame, step } from '../sim/step';
+import { MAX_PLAYERS } from '../game/settings';
+import { OPEN_FIELD } from '../sim/field';
+import { addPlayer, removePlayer } from '../sim/roster';
+import { createGame, createOnlineGame, step } from '../sim/step';
 import { kickOff } from '../sim/testing';
 import type { GameState, Phase } from '../sim/types';
 import { createLocalController, type LocalController } from './localController';
@@ -174,7 +177,7 @@ describe('charge d’une passe', () => {
   });
 
   it('suit la vitesse du jeu : la même durée d’appui charge plus vite dans une partie rapide', () => {
-    controller.listen(true, 1.2);
+    controller.listen(true, { speed: 1.2 });
     key('keydown', 'Space');
     // Le jeu avance de 1,2 fois le temps réel.
     for (let i = 0; i < Math.round(middle / DT); i++) step(state, []);
@@ -206,5 +209,94 @@ describe('charge d’une passe', () => {
     });
     // Au fond à droite, puis devant à droite, plus près du bord, et retour devant à gauche.
     expect(visited).toEqual([2, 1, 0]);
+  });
+
+  describe('en ligne, à ma place', () => {
+    /** Le ballon est à un autre, qui vient d'engager vers `receiver`. */
+    function online(count: number, receiver: (ids: number[]) => number, me: (ids: number[]) => number): number {
+      state = createOnlineGame(1, MAX_PLAYERS, OPEN_FIELD, 'normal');
+      const ids = [state.active];
+      while (ids.length < count) ids.push(addPlayer(state, OPEN_FIELD)!);
+      const own = me(ids);
+      controller.listen(true, { me: own });
+      controller.sync(state);
+      if (count > 1) kickOff(state, receiver(ids), 'lob');
+      controller.sync(state);
+      return own;
+    }
+
+    it('un appui ne compte que si le ballon est pour moi', () => {
+      online(3, (ids) => ids[1]!, (ids) => ids[2]!);
+      wait(0.3);
+      for (const code of ['Enter', 'KeyF', 'ArrowDown']) key('keydown', code);
+      key('keydown', 'Space');
+      expect(controller.charge(state, now)).toBeNull();
+      key('keyup', 'Space');
+      expect(controller.take(state, now)).toEqual([]);
+      reach('service');
+      controller.sync(state);
+      key('keydown', 'ArrowDown');
+      expect(controller.take(state, now)).toEqual([]);
+    });
+
+    it('↑ et ↓ choisissent la passe pendant qu’un autre engage', () => {
+      online(3, (ids) => ids[1]!, (ids) => ids[2]!);
+      reach('service');
+      controller.sync(state);
+      key('keydown', 'ArrowUp');
+      expect(controller.style).toBe('lob');
+    });
+
+    it('on peut appuyer avant que le ballon parte vers moi', () => {
+      const me = online(3, (ids) => ids[1]!, (ids) => ids[2]!);
+      key('keydown', 'Space');
+      wait(0.3);
+      const { flight } = state;
+      // La passe suivante est pour moi : la charge part de là.
+      state.active = me;
+      state.flight = { ...flight!, startTick: state.tick };
+      wait(middle);
+      expect(controller.charge(state, now)).toBeCloseTo(0.5, 1);
+      key('keyup', 'Space');
+      expect(controller.take(state, now)).toMatchObject([{ playerId: me, kind: 'pass' }]);
+    });
+
+    it('la visée reste en place quand le ballon circule, évite les places vides, et suit les départs', () => {
+      const me = online(4, (ids) => ids[1]!, (ids) => ids[2]!);
+      const visited = new Set<number>();
+      for (let i = 0; i < 6; i++) {
+        key('keydown', 'ArrowRight');
+        visited.add(controller.target!);
+      }
+      expect(visited.size).toBe(3);
+      expect(visited).not.toContain(me);
+      for (const id of visited) expect(state.players[id]).toBeTruthy();
+
+      const aimed = controller.target!;
+      state.active = me;
+      controller.sync(state);
+      expect(controller.target).toBe(aimed);
+      removePlayer(state, aimed);
+      controller.sync(state);
+      expect(controller.target).not.toBe(aimed);
+      expect(state.players[controller.target!]).toBeTruthy();
+    });
+
+    it('seul, il n’y a personne à viser : on peut seulement tirer', () => {
+      const me = online(1, (ids) => ids[0]!, (ids) => ids[0]!);
+      expect(controller.target).toBeNull();
+      key('keydown', 'ArrowRight');
+      fire(surface, 'pointermove', { clientX: 10, clientY: 10 });
+      expect(controller.target).toBeNull();
+      key('keydown', 'Space');
+      key('keyup', 'Space');
+      key('keydown', 'KeyF');
+      key('keydown', 'Enter');
+      expect(controller.take(state, now)).toEqual([{ playerId: me, kind: 'shot' }]);
+      // Quelqu'un arrive : il est visé aussitôt.
+      const mate = addPlayer(state, OPEN_FIELD);
+      controller.sync(state);
+      expect(controller.target).toBe(mate);
+    });
   });
 });

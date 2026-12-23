@@ -36,12 +36,17 @@ export type SpecialTouch = 'head' | 'knee' | 'heel';
  */
 export type Phase = 'service' | 'rally' | 'shot' | 'super' | 'pause';
 
+/** Tick que le joueur voyait en appuyant, s'il joue à distance : c'est lui qui juge son timing. Maintenant par défaut. */
+interface Seen {
+  seenAt?: number;
+}
+
 export type Command =
   /** `power` va de 0, passe trop courte, à 1, tendue, rapide et dispersée. Le bon dosage est `PASS_POWER.enough`. */
-  | { playerId: number; kind: 'pass'; target: number; style: PassStyle; power: number }
-  | { playerId: number; kind: 'shot' }
+  | ({ playerId: number; kind: 'pass'; target: number; style: PassStyle; power: number } & Seen)
+  | ({ playerId: number; kind: 'shot' } & Seen)
   /** Frappe de toutes ses forces vers un joueur, et non vers la poubelle. */
-  | { playerId: number; kind: 'super'; target: number }
+  | ({ playerId: number; kind: 'super'; target: number } & Seen)
   /** L'engagement : ramener le ballon sous la semelle, puis le lever du bout du pied. */
   | { playerId: number; kind: 'roll' }
   | { playerId: number; kind: 'lift' };
@@ -90,6 +95,7 @@ export interface Flight {
    * `loose` : ballon libre, que le joueur le plus proche essaie de reprendre.
    */
   kind: KickKind | 'lift' | 'loose';
+  /** Il a pu quitter la partie depuis. */
   from: number;
   startTick: number;
   /** Tick où le receveur doit toucher le ballon, ou arrivée au rebord pour un tir. */
@@ -127,10 +133,11 @@ export interface GameState {
   phase: Phase;
   resumeTick: number;
   ball: Ball;
-  players: Player[];
-  /** Meubles sur lesquels rebondit un ballon manqué ou perdu. */
+  /** Un joueur par place, ou null si elle est libre. */
+  players: (Player | null)[];
+  /** Meubles et murs : ils arrêtent les joueurs, et un ballon manqué ou perdu rebondit dessus. */
   obstacles: readonly Obstacle[];
-  /** Joueur attendu sur le ballon. Pendant un tir, c'est encore le tireur. */
+  /** Joueur attendu sur le ballon, toujours présent. Pendant un tir, c'est encore le tireur, sauf s'il est parti. */
   active: number;
   flight: Flight | null;
   /** Null si le ballon attend au sol, ou hors d'un service. */

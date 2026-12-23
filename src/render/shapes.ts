@@ -32,6 +32,7 @@ export type Crop = readonly [number, number, number, number];
 export function createKit(scene: Scene): { kit: Kit; finish(): Mesh[] } {
   const byMaterial = new Map<Material, Mesh[]>();
   const frames: TransformNode[] = [];
+  let boxes = 0;
 
   const inside = (parent: TransformNode | null): Kit => {
     const add: Kit['add'] = (mesh, material, hex, position = [0, 0, 0], rotation = [0, 0, 0]) => {
@@ -59,7 +60,8 @@ export function createKit(scene: Scene): { kit: Kit; finish(): Mesh[] } {
       },
       add,
       box: (material, hex, size, position, radius = 0.008, rotation) =>
-        add(roundedBox(scene, size, radius), material, hex, position, rotation),
+        // Deux planches voisines ne montrent pas le même morceau de la photo.
+        add(roundedBox(scene, size, radius, 0.37 * boxes++), material, hex, position, rotation),
       turned(material, hex, profile, position, sides = 28) {
         const shape = profile.map(([radius, y]) => new Vector3(radius, y, 0));
         return add(CreateLathe('turned', { shape, tessellation: sides, sideOrientation: Mesh.DOUBLESIDE }, scene), material, hex, position);
@@ -95,9 +97,11 @@ export function createKit(scene: Scene): { kit: Kit; finish(): Mesh[] } {
 
 /** Subdivisions d'une arête arrondie, par face. */
 const BEVEL_STEPS = 2;
+/** Sommets d'une face de boîte, rangés en carré. Les six faces se suivent. */
+export const FACE_VERTICES = (2 * (BEVEL_STEPS + 1)) ** 2;
 
-/** Les UV sont en mètres, pour que le bois garde la même échelle sur tous les meubles. */
-function roundedBox(scene: Scene, size: Triple, radius: number): Mesh {
+/** Les UV sont en mètres, pour que le bois garde la même échelle sur tous les meubles. Son fil suit le plus grand côté. `shift` les décale. */
+function roundedBox(scene: Scene, size: Triple, radius: number, shift: number): Mesh {
   const half = size.map((side) => side / 2) as [number, number, number];
   const bevel = Math.min(radius, ...half);
   const positions: number[] = [];
@@ -131,7 +135,7 @@ function roundedBox(scene: Scene, size: Triple, radius: number): Mesh {
             positions.push(core[i]! + (out[i]! / length) * bevel);
             normals.push(out[i]! / length);
           }
-          uvs.push(a, b);
+          uvs.push(...(half[v] > half[u] ? [b + shift, a + shift] : [a + shift, b + shift]));
         }
       }
       // Le sens des triangles dépend de la face, pour que l'extérieur reste visible.

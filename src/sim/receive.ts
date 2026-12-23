@@ -1,5 +1,7 @@
 import { ticksToHeight, positionAfter } from './ballistics';
-import { COMFORT, DT, PLAY, TOUCHES } from './config';
+import { blockPlayer, slideTo } from './collisions';
+import { BALL, BODY, COMFORT, DT, PLAY, TOUCHES } from './config';
+import type { Obstacle, Place } from './field';
 import { awayFromBin, flatDistance } from './math';
 import type { Ball, Player, SpecialTouch, Touch, Vec3 } from './types';
 
@@ -29,7 +31,8 @@ export function strain(spot: Vec3, touch: Touch, ball: Vec3): number {
 
 /**
  * Avance un joueur d'un tick vers `goal`, avec de l'élan : il accélère, puis freine pour
- * s'arrêter dessus. `hurry` va de 0, sa course normale, à 1, un sprint.
+ * s'arrêter dessus. `hurry` va de 0, sa course normale, à 1, un sprint. Rien ne l'arrête :
+ * dans une partie, c'est `walkPlayer` qui déplace les joueurs.
  */
 export function movePlayer({ p, v }: Player, goal: Vec3, hurry = 0): void {
   const dx = goal.x - p.x;
@@ -50,6 +53,12 @@ export function movePlayer({ p, v }: Player, goal: Vec3, hurry = 0): void {
   v.z += changeZ * limit;
   p.x += v.x * DT;
   p.z += v.z * DT;
+}
+
+/** Le même pas, sans traverser les meubles ni les murs. */
+export function walkPlayer(player: Player, goal: Vec3, hurry: number, obstacles: readonly Obstacle[]): void {
+  movePlayer(player, goal, hurry);
+  blockPlayer(player, obstacles);
 }
 
 export interface ReceptionPlan {
@@ -73,28 +82,38 @@ export function aimFor(touch: Touch, spot: Vec3): Vec3 {
 }
 
 /**
+ * Point de chute d'une passe qui visait `spot`. Même trop courte ou mal frappée, elle tombe là où
+ * le receveur peut aller depuis sa place, et où ni son corps ni le ballon ne sont dans un meuble.
+ */
+export function playableSpot({ home }: Player, spot: Place, obstacles: readonly Obstacle[]): Place {
+  const ball = slideTo(home, spot, BALL.radius, obstacles);
+  const body = slideTo(awayFromBin(home, BODY.offset), awayFromBin(ball, BODY.offset), BODY.girth, obstacles);
+  return awayFromBin(body, -BODY.offset);
+}
+
+/**
  * Choisit comment jouer le ballon qui vient d'être frappé. Le receveur joue du pied s'il
  * a le temps de se placer, sinon avec le geste qui atteint le mieux le ballon. Si aucun
  * n'y arrive, il tente quand même sa chance, et la passe sera manquée. `aim` est le point
  * visé par la passe, avant dispersion, et `hurry` son allure pour y aller.
  */
-export function planReception(player: Player, ball: Ball, aim: Vec3, hurry: number): ReceptionPlan {
-  const foot = planTouch('foot', player, ball, aim, hurry);
+export function planReception(player: Player, ball: Ball, aim: Vec3, hurry: number, obstacles: readonly Obstacle[]): ReceptionPlan {
+  const foot = planTouch('foot', player, ball, aim, hurry, obstacles);
   if (foot.strain <= 1) return foot;
-  const stretch = planTouch('stretch', player, ball, aim, hurry);
-  const thigh = planTouch('thigh', player, ball, aim, hurry);
+  const stretch = planTouch('stretch', player, ball, aim, hurry, obstacles);
+  const thigh = planTouch('thigh', player, ball, aim, hurry, obstacles);
   return thigh.strain < stretch.strain ? thigh : stretch;
 }
 
 /** Ce que donnerait la réception avec ce geste, en simulant la course du receveur. */
-export function planTouch(touch: Touch, player: Player, ball: Ball, aim: Vec3, hurry: number): ReceptionPlan {
+export function planTouch(touch: Touch, player: Player, ball: Ball, aim: Vec3, hurry: number, obstacles: readonly Obstacle[]): ReceptionPlan {
   const readShare = PLAY.readShare + (PLAY.sprint.readShare - PLAY.readShare) * hurry;
   const readTicks = Math.round(readShare * ticksToHeight(ball, PLAY.kickHeight));
   const contactTicks = ticksToHeight(ball, TOUCHES[touch].height);
   const contactPoint = positionAfter(ball, contactTicks);
   const stance = stanceFor(player, touch, contactPoint, aim);
   const runner: Player = { home: player.home, p: { ...player.p }, v: { ...player.v } };
-  for (let i = 0; i < contactTicks; i++) movePlayer(runner, i < readTicks ? player.home : stance, hurry);
+  for (let i = 0; i < contactTicks; i++) walkPlayer(runner, i < readTicks ? player.home : stance, hurry, obstacles);
   return { touch, stance, readTicks, contactTicks, contactPoint, strain: strain(runner.p, touch, contactPoint) };
 }
 
