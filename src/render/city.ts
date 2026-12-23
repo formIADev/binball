@@ -1,9 +1,8 @@
 import { Material } from '@babylonjs/core/Materials/material';
-import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { Scene } from '@babylonjs/core/scene';
+import { light } from './palette';
 import { dusk, painted, skyline, type District } from './textures';
 
 /**
@@ -12,15 +11,10 @@ import { dusk, painted, skyline, type District } from './textures';
  */
 export function buildCity(scene: Scene): void {
   const backdrop = (name: string, texture: Texture, power: number, [width, height]: [number, number], [x, y, z]: [number, number, number]) => {
-    const material = new PBRMaterial(name, scene);
-    material.albedoColor = Color3.Black();
-    material.roughness = 1;
-    material.metallic = 0;
-    material.disableLighting = true;
+    const material = light(scene, '#ffffff', power);
+    material.name = name;
     material.environmentIntensity = 0;
     material.emissiveTexture = texture;
-    material.emissiveColor = Color3.White();
-    material.emissiveIntensity = power;
     if (texture.hasAlpha) {
       material.albedoTexture = texture;
       material.transparencyMode = Material.MATERIAL_ALPHATEST;

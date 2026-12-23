@@ -1,38 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COUNTS, SPEEDS } from '../game/settings';
 import { bodyAxis, resolveCollisions } from './collisions';
-import { BALL, BIN, DT, PASS_POWER, PASSES, PLAY, ROOM, TICK_RATE, TIMING } from './config';
-import { HALLWAY, HALLWAY_FIELD, OPEN_FIELD } from './field';
+import { BALL, BIN, DT, PASS_POWER, PASSES, PLAY, ROOM } from './config';
+import { HALLWAY, OPEN_FIELD } from './field';
 import { nextRandom } from './rng';
-import { createGame, step } from './step';
-import { kickOff } from './testing';
-import type { GameEvent, GameState, PassStyle, Strike } from './types';
+import { createGame } from './step';
+import { advance, FIELD_CASES, has, kickOff, strike, SWING } from './testing';
+import type { PassStyle } from './types';
 
 const styles = Object.keys(PASSES) as PassStyle[];
-const SWING = TIMING.swing * TICK_RATE;
 
-/** Avance jusqu'à ce que la condition soit vraie, et renvoie les événements traversés. */
-function advance(state: GameState, until: () => boolean): GameEvent[] {
-  const events: GameEvent[] = [];
-  for (let i = 0; !until(); i++) {
-    if (i > 10 * TICK_RATE) throw new Error(`Bloqué en phase ${state.phase}`);
-    events.push(...step(state, []));
-  }
-  return events;
-}
-
-/** Demande cette frappe à l'instant idéal, et avance jusqu'à ce qu'elle parte. */
-function strike(state: GameState, command: Strike): GameEvent[] {
-  const contact = state.flight!.contactTick;
-  const events = advance(state, () => state.tick === contact - SWING);
-  events.push(...step(state, [command]), ...advance(state, () => state.tick > contact));
-  return events;
-}
-
-const fields = [['dans la pièce dégagée', OPEN_FIELD], ['dans le couloir', HALLWAY_FIELD]] as const;
-const cases = fields.flatMap(([name, field]) => PLAYER_COUNTS.map((count) => [name, count, field] as const));
-
-describe.each(cases)('%s, à %i joueurs', (_name, count, field) => {
+describe.each(FIELD_CASES)('%s, à %i joueurs', (_name, count, field) => {
   const ids = Array.from({ length: count }, (_, id) => id);
   const pairs = ids.flatMap((from) => ids.filter((to) => to !== from).map((to) => [from, to] as const));
 
@@ -108,7 +86,7 @@ describe.each(cases)('%s, à %i joueurs', (_name, count, field) => {
       const target = (playerId + 1 + Math.floor(nextRandom(dice) * (count - 1))) % count;
       const style = styles[Math.floor(nextRandom(dice) * styles.length)]!;
       const events = strike(state, { playerId, kind: 'pass', target, style, power: PASS_POWER.enough });
-      if (events.some(({ type }) => type === 'kick')) continue;
+      if (has(events, 'kick')) continue;
       missed++;
       advance(state, () => state.phase === 'service');
       kickOff(state, (state.active + 1) % count);

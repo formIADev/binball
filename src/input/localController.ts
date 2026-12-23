@@ -1,4 +1,5 @@
 import { DT, PASS_POWER } from '../sim/config';
+import { clamp } from '../sim/math';
 import type { Command, GameState, PassStyle } from '../sim/types';
 
 /**
@@ -29,12 +30,17 @@ export interface LocalController {
   take(state: GameState, time: number): Command[];
 }
 
-const PASS_KEYS = new Set(['Space']);
-const SHOT_KEYS = new Set(['Enter', 'NumpadEnter']);
-const SUPER_KEYS = new Set(['KeyF']);
-// Codes physiques : KeyA est la touche Q d'un clavier AZERTY.
-const LEFT_KEYS = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT_KEYS = new Set(['ArrowRight', 'KeyD']);
+/** Codes physiques : KeyA est la touche Q d'un clavier AZERTY. */
+const ACTION_KEYS: Record<string, 'pass' | 'shot' | 'super' | 'left' | 'right'> = {
+  Space: 'pass',
+  Enter: 'shot',
+  NumpadEnter: 'shot',
+  KeyF: 'super',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+};
 /** À maintenir pendant l'appui. KeyW est la touche Z d'un clavier AZERTY. */
 const STYLE_KEYS: Record<string, PassStyle> = { ArrowUp: 'lob', KeyW: 'lob', ArrowDown: 'direct', KeyS: 'direct' };
 /** Les mêmes touches engagent, l'une après l'autre, tant que le ballon est au sol. */
@@ -53,7 +59,7 @@ function powerOf(state: GameState, since: number, until: number, speed: number):
   const available = state.flight ? (state.tick - state.flight.startTick) * DT : 0;
   const held = Math.min(available, ((until - since) / 1000) * speed);
   const { tapSeconds, fullSeconds } = PASS_POWER;
-  return Math.min(1, Math.max(0, (held - tapSeconds) / (fullSeconds - tapSeconds)));
+  return clamp((held - tapSeconds) / (fullSeconds - tapSeconds));
 }
 
 /**
@@ -163,18 +169,13 @@ export function createLocalController(
       if (charging) charging.style = style;
       return;
     }
-    const passing = PASS_KEYS.has(event.code);
-    const shooting = SHOT_KEYS.has(event.code);
-    const blasting = SUPER_KEYS.has(event.code);
-    const left = LEFT_KEYS.has(event.code);
-    const right = RIGHT_KEYS.has(event.code);
-    if (!passing && !shooting && !blasting && !left && !right) return;
+    const action = ACTION_KEYS[event.code];
+    if (!action) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (passing) chargePass(event, event.code);
-    else if (shooting) shoot(event, 'shot');
-    else if (blasting) shoot(event, 'super');
-    else if (latest) moveAim(latest, left ? -1 : 1);
+    if (action === 'pass') chargePass(event, event.code);
+    else if (action === 'shot' || action === 'super') shoot(event, action);
+    else if (latest) moveAim(latest, action === 'left' ? -1 : 1);
   });
 
   window.addEventListener('keyup', (event) => {

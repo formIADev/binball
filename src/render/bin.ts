@@ -1,5 +1,4 @@
 import { Material } from '@babylonjs/core/Materials/material';
-import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
@@ -10,15 +9,14 @@ import type { Stage } from './scene';
 
 export interface BinLook {
   shell: string;
-  rim: string;
   base: string;
   /** Un sac blanc dépasse du bord. */
   bag: boolean;
 }
 
 export const BIN_LOOKS = {
-  beige: { shell: '#e8dfd2', rim: '#ffffff', base: '#8d8478', bag: false },
-  green: { shell: '#b4d873', rim: '#ffffff', base: '#dfe5da', bag: true },
+  beige: { shell: '#e8dfd2', base: '#8d8478', bag: false },
+  green: { shell: '#b4d873', base: '#dfe5da', bag: true },
 } as const satisfies Record<string, BinLook>;
 
 export interface BinView {
@@ -27,8 +25,6 @@ export interface BinView {
   shake(strength: number): void;
   update(seconds: number): void;
 }
-
-const RIM_GLOW = 0.15;
 
 export function buildBin({ scene, cast }: Stage): BinView {
   const shell = CreateCylinder('bin', {
@@ -47,8 +43,7 @@ export function buildBin({ scene, cast }: Stage): BinView {
 
   const rim = CreateTorus('rim', { diameter: 2 * BIN.topRadius, thickness: 0.035, tessellation: 28 }, scene);
   rim.position.y = BIN.height / 2;
-  const rimMaterial = surface(scene, '#ffffff', { roughness: 0.3, glow: RIM_GLOW });
-  rim.material = rimMaterial;
+  rim.material = surface(scene, '#ffffff', { roughness: 0.3, glow: 0.15 });
   rim.parent = shell;
 
   const base = CreateDisc('base', { radius: BIN.bottomRadius, tessellation: 20 }, scene);
@@ -75,13 +70,8 @@ export function buildBin({ scene, cast }: Stage): BinView {
   let clock = 0;
   return {
     dress(look) {
-      const paint = (material: PBRMaterial, hex: string) => {
-        material.albedoColor = linear(hex);
-        material.emissiveColor = material.albedoColor.scale(material === rimMaterial ? RIM_GLOW : 0);
-      };
-      paint(body, look.shell);
-      paint(rimMaterial, look.rim);
-      paint(baseMaterial, look.base);
+      body.albedoColor = linear(look.shell);
+      baseMaterial.albedoColor = linear(look.base);
       bag.setEnabled(look.bag);
     },
     shake(strength) {

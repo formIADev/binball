@@ -1,7 +1,8 @@
 import { integrate } from './ballistics';
 import { blockPlayer, bodyAxis, enteredBin, resolveCollisions } from './collisions';
-import { BIN, CHASE, DIFFICULTY, TICK_RATE } from './config';
+import { BALL, BIN, CHASE, DIFFICULTY, TICK_RATE } from './config';
 import type { Obstacle } from './field';
+import { flatDistance } from './math';
 import { movePlayer, stanceFor, strain } from './receive';
 import type { Ball, Difficulty, Player, Vec3 } from './types';
 
@@ -33,10 +34,10 @@ export function foresee({ p, v }: Ball, obstacles: readonly Obstacle[], bounce: 
     const before = { ...ball.p };
     integrate(ball);
     if (enteredBin(before, ball.p)) return null;
-    const { floor } = resolveCollisions(ball, undefined, obstacles);
+    const { floor } = resolveCollisions(ball, BALL.wallBounce, obstacles);
     points.push({ ...ball.p });
     if (!floor) continue;
-    if (landing || !bounce) return { points, landing: landing || points.length };
+    if (landing || !bounce) break;
     landing = points.length;
   }
   return { points, landing: landing || points.length };
@@ -45,7 +46,7 @@ export function foresee({ p, v }: Ball, obstacles: readonly Obstacle[], bounce: 
 /** Joueur le plus proche de l'endroit où le ballon sera perdu. */
 export function nearestPlayer(players: readonly Player[], { points }: LoosePath): number {
   const end = points.at(-1)!;
-  const gaps = players.map(({ p }) => Math.hypot(p.x - end.x, p.z - end.z));
+  const gaps = players.map(({ p }) => flatDistance(p, end));
   return gaps.indexOf(Math.min(...gaps));
 }
 
@@ -65,23 +66,28 @@ export interface ChasePlan {
  * `reaction` : ticks avant qu'il se mette à courir.
  */
 export function planChase(player: Player, { points, landing }: LoosePath, reaction: number, obstacles: readonly Obstacle[]): ChasePlan {
-  const attempts = points.flatMap((ball, i) => {
-    const contactTicks = i + 1;
+  const planAt = (contactTicks: number) => attempt(player, points[contactTicks - 1]!, contactTicks, reaction, obstacles);
+  const moments = points.map((_, i) => i + 1).filter((contactTicks) => {
+    const ball = points[contactTicks - 1]!;
     const falling = contactTicks <= landing ? landing : points.length;
     // Trop près du sol, il serait perdu avant une frappe à peine en retard. Au-dessus de la poubelle, le joueur la heurterait.
-    if (falling - contactTicks < MARGIN_TICKS || Math.hypot(ball.x, ball.z) < BIN.topRadius) return [];
-    return [attempt(player, ball, contactTicks, reaction, obstacles)];
+    return falling - contactTicks >= MARGIN_TICKS && Math.hypot(ball.x, ball.z) >= BIN.topRadius;
   });
-  if (!attempts.length) {
-    const last = Math.max(1, landing - 1);
-    return attempt(player, points[last - 1]!, last, reaction, obstacles);
-  }
+  if (!moments.length) return planAt(Math.max(1, landing - 1));
+
   // Un ballon qui s'éloigne n'est jamais aussi près que maintenant : sans ce délai, le joueur ne courrait même pas.
-  const ready = attempts.filter((plan) => plan.contactTicks >= READY_TICKS);
-  const playable = ready.filter((plan) => plan.strain <= CHASE.comfort);
-  return playable.findLast((plan) => plan.contactTicks <= landing)
-    ?? playable.at(-1)
-    ?? (ready.length ? ready : attempts).reduce((best, plan) => (plan.strain < best.strain ? plan : best));
+  const ready = moments.filter((contactTicks) => contactTicks >= READY_TICKS);
+  // Simuler une course coûte cher : du moment préféré au moins bon, on s'arrête au premier qui convient.
+  const tried: ChasePlan[] = [];
+  const beforeFloor = ready.filter((contactTicks) => contactTicks <= landing);
+  const afterBounce = ready.slice(beforeFloor.length);
+  for (const contactTicks of [...beforeFloor.reverse(), ...afterBounce.reverse()]) {
+    const plan = planAt(contactTicks);
+    if (plan.strain <= CHASE.comfort) return plan;
+    tried.push(plan);
+  }
+  const attempts = tried.length ? tried.sort((a, b) => a.contactTicks - b.contactTicks) : moments.map(planAt);
+  return attempts.reduce((best, plan) => (plan.strain < best.strain ? plan : best));
 }
 
 /** Simule la course du joueur vers un ballon joué à ce moment-là. */
@@ -101,7 +107,7 @@ export function chaseStep(player: Player, goal: Vec3, obstacles: readonly Obstac
   const free = { p: { ...p }, v: { ...v } };
   blockPlayer(player, obstacles);
   // Repoussé de plus que son pas : une passe l'avait déjà amené dans ce meuble, l'en sortir d'un coup se verrait.
-  if (Math.hypot(p.x - free.p.x, p.z - free.p.z) > Math.hypot(moved.x - start.x, moved.z - start.z)) {
+  if (flatDistance(p, free.p) > flatDistance(moved, start)) {
     Object.assign(p, free.p);
     Object.assign(v, free.v);
   }

@@ -1,9 +1,10 @@
 import { BALL, BIN, BODY, ROOM } from './config';
 import type { Obstacle } from './field';
+import { awayFromBin, clamp } from './math';
 import type { Ball, Player, Vec3 } from './types';
 
 export interface Contacts {
-  /** Le sol, ou le dessus d'un meuble : dans les deux cas, le ballon est perdu. */
+  /** Le sol, ou le dessus d'un meuble, qui compte comme lui. */
   floor: boolean;
   /** Vitesse d'impact sur la poubelle, 0 sans contact. */
   binSpeed: number;
@@ -11,11 +12,11 @@ export interface Contacts {
 
 /** Rayon de la paroi à la hauteur `y`. */
 function binRadiusAt(y: number): number {
-  const t = Math.min(1, Math.max(0, y / BIN.height));
+  const t = clamp(y / BIN.height);
   return BIN.bottomRadius + (BIN.topRadius - BIN.bottomRadius) * t;
 }
 
-export function isInsideBin(p: Vec3): boolean {
+function isInsideBin(p: Vec3): boolean {
   return p.y < BIN.height && Math.hypot(p.x, p.z) < binRadiusAt(p.y);
 }
 
@@ -29,7 +30,7 @@ export function enteredBin(before: Vec3, after: Vec3): boolean {
 }
 
 /** Replace le ballon hors des obstacles et le fait rebondir. */
-export function resolveCollisions(ball: Ball, wallBounce: number = BALL.wallBounce, obstacles: readonly Obstacle[] = []): Contacts {
+export function resolveCollisions(ball: Ball, wallBounce: number, obstacles: readonly Obstacle[]): Contacts {
   const inside = isInsideBin(ball.p);
   const binSpeed = collideBinShell(ball, inside ? BALL.insideBinBounce : BALL.rimBounce);
   collideRoom(ball, wallBounce);
@@ -38,10 +39,7 @@ export function resolveCollisions(ball: Ball, wallBounce: number = BALL.wallBoun
 }
 
 /** Axe du corps, au sol : il se tient en retrait de son point de frappe. */
-export function bodyAxis({ p }: Player): Vec3 {
-  const scale = 1 + BODY.offset / (Math.hypot(p.x, p.z) || 1);
-  return { x: p.x * scale, y: 0, z: p.z * scale };
-}
+export const bodyAxis = ({ p }: Pick<Player, 'p'>): Vec3 => awayFromBin(p, BODY.offset);
 
 /**
  * Le ballon bute contre un joueur, assimilé à un cylindre. Seule la vitesse change : un
@@ -73,27 +71,29 @@ function collideGround(ball: Ball, inside: boolean): boolean {
   return !inside;
 }
 
-/** Repousse le ballon hors d'un meuble. Vrai s'il est tombé dessus. */
-/** Un joueur projeté ou qui esquive s'arrête contre les meubles et les murs. */
+/** Un joueur projeté, qui esquive ou qui court après le ballon s'arrête contre les meubles et les murs. */
 export function blockPlayer(player: Player, obstacles: readonly Obstacle[]): void {
   const { p, v } = player;
+  const { radius } = BODY;
+  let body = bodyAxis(player);
   for (const { min, max } of obstacles) {
-    const body = bodyAxis(player);
-    const exits = [
-      { axis: 'x', to: min.x - BODY.radius },
-      { axis: 'x', to: max.x + BODY.radius },
-      { axis: 'z', to: min.z - BODY.radius },
-      { axis: 'z', to: max.z + BODY.radius },
-    ] as const;
-    const inside = body.x > exits[0].to && body.x < exits[1].to && body.z > exits[2].to && body.z < exits[3].to;
+    const inside = body.x > min.x - radius && body.x < max.x + radius && body.z > min.z - radius && body.z < max.z + radius;
     if (!inside) continue;
+    const exits = [
+      { axis: 'x', to: min.x - radius },
+      { axis: 'x', to: max.x + radius },
+      { axis: 'z', to: min.z - radius },
+      { axis: 'z', to: max.z + radius },
+    ] as const;
     const depth = ({ axis, to }: (typeof exits)[number]) => Math.abs(body[axis] - to);
     const exit = exits.reduce((best, next) => (depth(next) < depth(best) ? next : best));
     p[exit.axis] += exit.to - body[exit.axis];
     v[exit.axis] = 0;
+    body = bodyAxis(player);
   }
 }
 
+/** Repousse le ballon hors d'un meuble. Vrai s'il est tombé dessus. */
 function collideObstacle({ p, v }: Ball, { min, max }: Obstacle, wallBounce: number): boolean {
   const axes = ['x', 'y', 'z'] as const;
   const near = { x: 0, y: 0, z: 0 };
@@ -152,7 +152,7 @@ function collideBinShell({ p, v }: Ball, bounce: number): number {
   const slope = BIN.topRadius - BIN.bottomRadius;
   const along =
     ((rho - BIN.bottomRadius) * slope + p.y * BIN.height) / (slope * slope + BIN.height * BIN.height);
-  const t = Math.min(1, Math.max(0, along));
+  const t = clamp(along);
   const gapRho = rho - (BIN.bottomRadius + slope * t);
   const gapY = p.y - BIN.height * t;
   const gap = Math.hypot(gapRho, gapY);

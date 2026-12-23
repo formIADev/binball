@@ -1,5 +1,6 @@
 import { ticksToHeight, positionAfter } from './ballistics';
 import { COMFORT, DT, PLAY, TOUCHES } from './config';
+import { awayFromBin, flatDistance } from './math';
 import type { Ball, Player, SpecialTouch, Touch, Vec3 } from './types';
 
 /** Position au sol dans le repère d'un joueur, qui fait face à la poubelle. */
@@ -68,8 +69,7 @@ export const isSpecial = (touch: string): touch is SpecialTouch => touch === 'he
 /** Où envoyer le ballon pour qu'un joueur placé en `spot` le reçoive avec ce geste. */
 export function aimFor(touch: Touch, spot: Vec3): Vec3 {
   const { front, height } = TOUCHES[touch];
-  const scale = 1 - front / (Math.hypot(spot.x, spot.z) || 1);
-  return { x: spot.x * scale, y: height, z: spot.z * scale };
+  return awayFromBin(spot, -front, height);
 }
 
 /**
@@ -101,9 +101,8 @@ export function planTouch(touch: Touch, player: Player, ball: Ball, aim: Vec3, h
 /** Place à prendre pour ce geste : au plus près, sans trop s'éloigner de `aim`, le point visé par la passe. */
 export function stanceFor({ p }: Player, touch: Touch, ball: Vec3, aim: Vec3): Vec3 {
   const { front, reach } = TOUCHES[touch];
-  const distance = Math.hypot(ball.x, ball.z) || 1;
-  const ideal = { x: ball.x * (1 + front / distance), z: ball.z * (1 + front / distance) };
-  const gap = Math.hypot(p.x - ideal.x, p.z - ideal.z);
+  const ideal = awayFromBin(ball, front);
+  const gap = flatDistance(p, ideal);
   const slack = Math.min(1, (COMFORT * reach) / (gap || 1));
   const dx = ideal.x + (p.x - ideal.x) * slack - aim.x;
   const dz = ideal.z + (p.z - ideal.z) * slack - aim.z;

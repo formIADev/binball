@@ -10,14 +10,15 @@ import menUrl from '../assets/characters/men.glb?url';
 import realisticUrl from '../assets/characters/realistic.glb?url';
 import womenUrl from '../assets/characters/women.glb?url';
 import { BALL, BODY, GAME_SPEED, PLAY, TOUCHES } from '../sim/config';
-import { isSpecial, toPlayerFrame, type Offset } from '../sim/receive';
+import { flatDistance, smooth } from '../sim/math';
+import { aimFor, isSpecial, toPlayerFrame, type Offset } from '../sim/receive';
 import type { GameState, SpecialTouch, Touch, Vec3 } from '../sim/types';
 import { KICK_CONTACT, kickProgress, reachProgress, servePose } from './kick';
 import { MAX_LIGHTS, SHIRTS, surface } from './palette';
 import { createPoser, type Leg, type Poser } from './pose';
 import { REALISTIC } from './realism';
 import type { Stage } from './scene';
-import { LATE_STRIKE_SECONDS, poseSpecial, SPECIAL_RELEASE, type SpecialBuild } from './specials';
+import { facing, LATE_STRIKE_SECONDS, poseSpecial, SPECIAL_RELEASE, type SpecialBuild } from './specials';
 import { poseSuper } from './superShot';
 
 const MODELS = { men: menUrl, women: womenUrl, realistic: realisticUrl };
@@ -307,8 +308,6 @@ function updateKick({ kick }: Rig, progress: number | null, seconds: number): vo
   kick.weight += ((kicking ? 1 : 0) - kick.weight) * (1 - Math.exp(-(kicking ? 28 : 9) * seconds));
 }
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
-
 /** S'engage vers le ballon attendu, puis relâche une fois qu'il est joué ou perdu. */
 function updateReach(rig: Rig, state: GameState, id: number, seconds: number): void {
   const { reach } = rig;
@@ -369,7 +368,7 @@ function reachBall(rig: Rig, spot: Vec3, weight: number): void {
   }
 
   const yaw = root.rotation.y + body.rotation.y;
-  const ahead = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  const ahead = facing(yaw);
   let leg = poser.leg('R');
   const goal = new Vector3(ball.x, ball.y, ball.z);
   if (touch === 'thigh') {
@@ -404,10 +403,9 @@ function reachBall(rig: Rig, spot: Vec3, weight: number): void {
 
 /** Point visé par le joueur : le ballon, ou nettement avant s'il est hors de portée, pour qu'on voie qu'il le manque. */
 function withinReach(spot: Vec3, touch: Touch, ball: Vec3): Vec3 {
-  const { front, reach } = TOUCHES[touch];
-  const scale = 1 - front / (Math.hypot(spot.x, spot.z) || 1);
-  const center = { x: spot.x * scale, z: spot.z * scale };
-  const gap = Math.hypot(ball.x - center.x, ball.z - center.z);
+  const { reach } = TOUCHES[touch];
+  const center = aimFor(touch, spot);
+  const gap = flatDistance(ball, center);
   if (gap <= reach) return ball;
   const ratio = Math.max(0.7 * reach, 2 * reach - gap) / gap;
   return { x: center.x + (ball.x - center.x) * ratio, y: ball.y, z: center.z + (ball.z - center.z) * ratio };

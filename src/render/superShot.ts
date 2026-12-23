@@ -2,9 +2,10 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { bodyAxis } from '../sim/collisions';
 import { DT, SUPER } from '../sim/config';
+import { clamp, smooth } from '../sim/math';
 import type { GameState, SuperShot, Vec3 } from '../sim/types';
 import type { ArmPose, Poser, Side } from './pose';
-import { slide } from './specials';
+import { facing, slide } from './specials';
 
 export interface SuperRig {
   root: TransformNode;
@@ -54,12 +55,9 @@ const TARGET = {
 const SEAT = 0.16;
 
 const UP = Vector3.Up();
-const clamp = (t: number) => Math.min(1, Math.max(0, t));
-const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Avancement entre deux instants, adouci aux deux bouts. */
 const during = (t: number, [from, to]: readonly [number, number]) => smooth(clamp((t - from) / (to - from)));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const flat = (yaw: number) => new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
 /** Somme de vecteurs, chacun multiplié par son poids. */
 const sum = (...parts: readonly (readonly [Vector3, number])[]) =>
   parts.reduce((total, [vector, scale]) => total.addInPlace(vector.scale(scale)), Vector3.Zero());
@@ -71,7 +69,7 @@ export const sinceImpact = ({ tick }: GameState, shot: SuperShot): number => (ti
 /** Trajet du ballon au sol, connu dès l'élan : le tireur prend déjà sa course dans cet axe. */
 export function superDirection({ players }: GameState, { shooter, target }: SuperShot): Vector3 {
   const from = players[shooter]!.home;
-  const to = bodyAxis({ ...players[target]!, p: players[target]!.home });
+  const to = bodyAxis({ p: players[target]!.home });
   return new Vector3(to.x - from.x, 0, to.z - from.z).normalize();
 }
 
@@ -79,10 +77,9 @@ export function superDirection({ players }: GameState, { shooter, target }: Supe
 export function ballStretch(state: GameState): number {
   const shot = state.superShot;
   if (!shot) return 1;
-  const t = sinceStrike(state, shot);
-  if (t < 0) return 1;
-  if (shot.outcome === null) return 1 + 0.8 * clamp(t / 0.05);
-  if (shot.outcome === 'dodged') return 1.8 - 0.8 * clamp(sinceImpact(state, shot) / 0.2);
+  if (shot.stage === 'charge') return 1;
+  if (shot.stage === 'flight') return 1 + 0.8 * clamp(sinceStrike(state, shot) / 0.05);
+  if (shot.stage === 'dodged') return 1.8 - 0.8 * clamp(sinceImpact(state, shot) / 0.2);
   const pressed = clamp(sinceImpact(state, shot) / SUPER.digSeconds);
   return pressed < 0.2 ? mix(1.8, 0.6, pressed / 0.2) : mix(0.6, 1, (pressed - 0.2) / 0.8);
 }
@@ -94,7 +91,7 @@ export function poseSuper(rig: SuperRig, state: GameState, id: number, spot: Vec
   const direction = superDirection(state, shot);
   if (id === shot.shooter) return poseShooter(rig, state.players[id]!.home, direction, sinceStrike(state, shot));
   if (id !== shot.target) return null;
-  if (shot.outcome === 'hit') {
+  if (shot.stage === 'hit') {
     const left = state.phase === 'pause' ? (state.resumeTick - state.tick) * DT : Infinity;
     return poseVictim(rig, direction, sinceImpact(state, shot), left);
   }
@@ -234,8 +231,7 @@ function poseVictim(rig: SuperRig, incoming: Vector3, t: number, left: number): 
     const flung = sum([toward, 1], [UP, -0.15], [right, 0.25 * lateral]);
     // Mains au sol, derrière elle.
     const propped = sum([toward, -0.55], [UP, -0.8], [right, 0.45 * lateral]);
-    const arm = Vector3.Lerp(flung, propped, fall);
-    return { upper: arm, lower: arm };
+    return blendArms(flung, propped, fall);
   };
   return {
     weight: weight * fold,
@@ -247,7 +243,7 @@ function poseVictim(rig: SuperRig, incoming: Vector3, t: number, left: number): 
 
 /** Tourne le corps vers `ahead`, avec une torsion en plus vers la droite. */
 function face({ root, body }: SuperRig, ahead: Vector3, weight: number, twist = 0): void {
-  const inward = flat(root.rotation.y);
+  const inward = facing(root.rotation.y);
   const turn = Math.atan2(inward.z * ahead.x - inward.x * ahead.z, inward.x * ahead.x + inward.z * ahead.z);
   // Un joueur qui vient de tourner sur lui-même a fait un tour complet : ne pas le défaire.
   const current = Math.atan2(Math.sin(body.rotation.y), Math.cos(body.rotation.y));

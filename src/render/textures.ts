@@ -57,17 +57,25 @@ export function relief(scene: Scene, name: string, size: number, depth: number, 
     paint(ctx, size, size);
     const image = ctx.getImageData(0, 0, size, size);
     const { data } = image;
-    const heights = Float32Array.from({ length: size * size }, (_, i) => data[4 * i]! / 255);
-    const at = (x: number, y: number) => heights[((y + size) % size) * size + ((x + size) % size)]!;
+    const heights = new Float32Array(size * size);
+    for (let i = 0; i < heights.length; i++) heights[i] = data[4 * i]! / 255;
     for (let y = 0; y < size; y++) {
+      // L'image se répète : au-delà d'un bord, on reprend à l'autre.
+      const row = y * size;
+      const above = ((y + size - 1) % size) * size;
+      const below = ((y + 1) % size) * size;
       for (let x = 0; x < size; x++) {
+        const left = (x + size - 1) % size;
+        const right = (x + 1) % size;
+        const upLeft = heights[above + left]!;
+        const upRight = heights[above + right]!;
+        const downLeft = heights[below + left]!;
+        const downRight = heights[below + right]!;
         // Pente lissée sur trois pixels, sinon les joints en biais deviennent des pointillés.
-        const across = (row: number) => at(x - 1, y + row) - at(x + 1, y + row);
-        const along = (column: number) => at(x + column, y - 1) - at(x + column, y + 1);
-        const dx = ((across(-1) + 2 * across(0) + across(1)) * depth) / 4;
-        const dy = ((along(-1) + 2 * along(0) + along(1)) * depth) / 4;
+        const dx = ((upLeft - upRight + 2 * (heights[row + left]! - heights[row + right]!) + (downLeft - downRight)) * depth) / 4;
+        const dy = ((upLeft - downLeft + 2 * (heights[above + x]! - heights[below + x]!) + (upRight - downRight)) * depth) / 4;
         const scale = 127.5 / Math.hypot(dx, dy, 1);
-        const i = 4 * (y * size + x);
+        const i = 4 * (row + x);
         data[i] = 127.5 + dx * scale;
         data[i + 1] = 127.5 + dy * scale;
         data[i + 2] = 127.5 + scale;
@@ -312,22 +320,26 @@ export function tactics(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
 }
 
+/** Une case d'une image : `draw` y dessine depuis son coin, sans en déborder. */
+function cell(ctx: CanvasRenderingContext2D, [x, y]: [number, number], [width, height]: [number, number], background: string, draw: () => void): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.clip();
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, width, height);
+  draw();
+  ctx.restore();
+}
+
 /** Quatre écrans dans une image : code, tableau de bord, tableur, match en cours. */
 export function screens(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   const random = dice(8);
   const w = width / 2;
   const h = height / 2;
-  const panel = (index: number, background: string, draw: () => void) => {
-    ctx.save();
-    ctx.translate((index % 2) * w, Math.floor(index / 2) * h);
-    ctx.beginPath();
-    ctx.rect(0, 0, w, h);
-    ctx.clip();
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, w, h);
-    draw();
-    ctx.restore();
-  };
+  const panel = (index: number, background: string, draw: () => void) =>
+    cell(ctx, [(index % 2) * w, Math.floor(index / 2) * h], [w, h], background, draw);
 
   panel(0, '#201a33', () => {
     ctx.fillStyle = '#2b2444';
@@ -399,17 +411,7 @@ export function screens(ctx: CanvasRenderingContext2D, width: number, height: nu
 /** Trois affiches côte à côte. */
 export function posters(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   const w = width / 3;
-  const sheet = (index: number, background: string, draw: () => void) => {
-    ctx.save();
-    ctx.translate(index * w, 0);
-    ctx.beginPath();
-    ctx.rect(0, 0, w, height);
-    ctx.clip();
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, w, height);
-    draw();
-    ctx.restore();
-  };
+  const sheet = (index: number, background: string, draw: () => void) => cell(ctx, [index * w, 0], [w, height], background, draw);
   const disc = (color: string, x: number, y: number, radius: number) => {
     ctx.fillStyle = color;
     ctx.beginPath();

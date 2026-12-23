@@ -1,42 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COUNTS } from '../game/settings';
 import { bodyAxis } from './collisions';
-import { BALL, BODY, FLUB, PASS_POWER, TICK_RATE, TIMING } from './config';
+import { BALL, BODY, FLUB, PASS_POWER, TICK_RATE } from './config';
 import { HALLWAY_FIELD, OPEN_FIELD, type Field } from './field';
 import { strain } from './receive';
 import { createGame, step } from './step';
-import { kickOff } from './testing';
+import { advance, FIELD_CASES, has, kickOff, strike } from './testing';
 import type { Difficulty, GameEvent, GameState, Player, Strike } from './types';
 
-const SWING = TIMING.swing * TICK_RATE;
 /** Appuis en avance, en ticks, qui donnent une frappe bonne ou limite. */
 const GOOD = 10;
 const POOR = 25;
 
-const has = (events: GameEvent[], type: GameEvent['type']) => events.some((event) => event.type === type);
 const shot = (state: GameState): Strike => ({ playerId: state.active, kind: 'shot' });
 const pass = (state: GameState): Strike =>
   ({ playerId: state.active, kind: 'pass', target: (state.active + 1) % state.players.length, style: 'normal', power: PASS_POWER.enough });
-
-/** Avance jusqu'à ce que la condition soit vraie, et renvoie les événements traversés. */
-function advance(state: GameState, until: (latest: GameEvent[]) => boolean): GameEvent[] {
-  const events: GameEvent[] = [];
-  let latest: GameEvent[] = [];
-  for (let i = 0; !until(latest); i++) {
-    if (i > 10 * TICK_RATE) throw new Error(`Bloqué en phase ${state.phase}`);
-    latest = step(state, []);
-    events.push(...latest);
-  }
-  return events;
-}
-
-/** Joue le ballon attendu avec `early` ticks d'avance, et s'arrête juste après la frappe. */
-function strike(state: GameState, command: Strike, early = 0): GameEvent[] {
-  const { contactTick } = state.flight!;
-  const events = advance(state, () => state.tick === contactTick - SWING - early);
-  events.push(...step(state, [command]), ...advance(state, () => state.tick > contactTick));
-  return events;
-}
 
 /** Partie où le joueur qui a reçu l'engagement vient de tirer. */
 function shooting(seed: number, early: number, count = 5, field: Field = OPEN_FIELD, bounceUsed = false, difficulty: Difficulty = 'normal'): GameState {
@@ -68,10 +46,7 @@ const inside = (player: Player, field: Field) => {
   return field.obstacles.some(({ min, max }) => x > min.x && x < max.x && z > min.z && z < max.z);
 };
 
-const fields = [['dans la pièce dégagée', OPEN_FIELD], ['dans le couloir', HALLWAY_FIELD]] as const;
-const cases = fields.flatMap(([name, field]) => PLAYER_COUNTS.map((count) => [name, count, field] as const));
-
-describe.each(cases)('tir manqué %s, à %i joueurs', (_name, count, field) => {
+describe.each(FIELD_CASES)('tir manqué %s, à %i joueurs', (_name, count, field) => {
   it.each([true, false])('un joueur court toujours après le ballon, à l’endroit prévu (rebond déjà pris : %s)', (bounceUsed) => {
     let missed = 0;
     let dead = 0;
@@ -188,11 +163,16 @@ describe('rebond au sol', () => {
     expect(has(events, 'floor')).toBe(true);
   });
 
-  it('n’est rendu que par un panier, pas par une série perdue', () => {
+  it('est rendu à la série suivante, perdue ou gagnée', () => {
     const state = dropped();
-    advance(state, () => state.phase === 'service');
+    advance(state, (events) => has(events, 'bounce'));
     expect(state.bounceUsed).toBe(true);
+    expect(has(advance(state, () => state.phase === 'pause'), 'floor')).toBe(true);
+    expect(state.bounceUsed).toBe(false);
+
+    advance(state, () => state.phase === 'service');
     kickOff(state, (state.active + 1) % 5);
+    state.bounceUsed = true;
     strike(state, shot(state));
     expect(has(advance(state, () => state.phase === 'pause'), 'basket')).toBe(true);
     expect(state.bounceUsed).toBe(false);

@@ -1,4 +1,5 @@
 import { DT, GRAVITY, PASS_POWER, PASSES, PLAY } from './config';
+import { flatDistance } from './math';
 import type { Ball, PassStyle, Vec3 } from './types';
 
 /**
@@ -43,7 +44,7 @@ export function passApex(from: number, style: PassStyle, power: number): number 
 
 /** Point visé par une passe de `from` vers la place `home` : trop faible, elle tombe avant. */
 export function passAim(from: Vec3, home: Vec3, style: PassStyle, power: number): Vec3 {
-  const distance = Math.hypot(from.x - home.x, from.z - home.z) || 1;
+  const distance = flatDistance(from, home) || 1;
   const share = Math.min(PASS_POWER.maxShortShare, (PASSES[style].short * passLack(power)) / distance);
   return { x: home.x + (from.x - home.x) * share, y: PLAY.kickHeight, z: home.z + (from.z - home.z) * share };
 }

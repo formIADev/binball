@@ -4,8 +4,9 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { passAim, passApex, solveLaunch } from '../sim/ballistics';
-import { BALL, BODY, DT, GAME_SPEED, GRAVITY } from '../sim/config';
+import { passAim, passApex, positionAfter, solveLaunch } from '../sim/ballistics';
+import { bodyAxis } from '../sim/collisions';
+import { BALL, GAME_SPEED } from '../sim/config';
 import { judgeTiming, timingOffset } from '../sim/step';
 import type { GameState, PassStyle, Quality, Vec3 } from '../sim/types';
 import { signal } from './palette';
@@ -60,8 +61,8 @@ export function buildMarkers({ scene }: Stage): MarkersView {
   const preview = (from: Vec3, home: Vec3, { style, power }: Aim) => {
     const { velocity, ticks } = solveLaunch(from, passAim(from, home, style, power), passApex(from.y, style, power));
     dots.forEach((dot, i) => {
-      const t = ((i + 1) / (PREVIEW_DOTS + 1)) * ticks * DT;
-      dot.position.set(from.x + velocity.x * t, from.y + velocity.y * t - (GRAVITY * t * t) / 2, from.z + velocity.z * t);
+      const { x, y, z } = positionAfter({ p: from, v: velocity }, ((i + 1) / (PREVIEW_DOTS + 1)) * ticks);
+      dot.position.set(x, y, z);
     });
   };
 
@@ -83,20 +84,18 @@ export function buildMarkers({ scene }: Stage): MarkersView {
     update(state, positions, aim, seconds) {
       clock += seconds;
       const place = (mesh: Mesh, id: number, y: number) => {
-        const spot = positions[id]!;
-        // Autour du corps, qui se tient en retrait du point de frappe.
-        const scale = 1 + BODY.offset / (Math.hypot(spot.x, spot.z) || 1);
-        mesh.position.set(spot.x * scale, y, spot.z * scale);
+        const { x, z } = bodyAxis({ p: positions[id]! });
+        mesh.position.set(x, y, z);
       };
 
-      const shot = state.phase === 'super' && state.superShot?.outcome === null ? state.superShot : null;
+      const shot = state.superShot;
       const playing = state.phase === 'service' || state.phase === 'rally';
-      activeRing.setEnabled(playing || (shot?.stance ?? null) !== null);
+      activeRing.setEnabled(playing || shot?.stage === 'flight');
       place(activeRing, state.active, 0.03);
 
       const aiming = aim !== null && playing;
       // Pendant l'élan d'un super-tir, on voit encore qui est visé. Ensuite, c'est la cible qui joue.
-      const targeted = aiming ? aim.target : shot && !shot.stance ? shot.target : null;
+      const targeted = aiming ? aim.target : shot?.stage === 'charge' ? shot.target : null;
       for (const mesh of [targetRing, arrow]) mesh.setEnabled(targeted !== null);
       if (targeted !== null) {
         place(targetRing, targeted, 0.03);
@@ -120,11 +119,8 @@ export function buildMarkers({ scene }: Stage): MarkersView {
       const remaining = Math.max(0, -offset / LEAD_SECONDS);
       closing.scaling.setAll(1 + 3.6 * remaining);
       const spent = state.attemptUsed && !state.buffered;
-      timingMaterial.emissiveColor = spent
-        ? SPENT
-        : state.buffered
-          ? QUALITY_COLORS[state.buffered.quality]
-          : QUALITY_COLORS[judgeTiming(offset, state.difficulty)];
+      const quality = state.buffered?.quality ?? judgeTiming(offset, state.difficulty);
+      timingMaterial.emissiveColor = spent ? SPENT : QUALITY_COLORS[quality];
     },
   };
 }

@@ -28,9 +28,9 @@ export function chargeSuper(state: GameState, target: number, touch: Touch, even
     strikeTick: tick + ticks,
     impactTick: tick + ticks + FLIGHT_TICKS,
     direction: { x: 0, y: 0, z: 0 },
-    stance: null,
+    stance: { ...state.players[target]!.home },
     dodge: drawDodge(state),
-    outcome: null,
+    stage: 'charge',
   };
   // C'est la cible qui engagera ensuite.
   state.active = target;
@@ -53,15 +53,16 @@ export function advanceSuper(state: GameState, events: GameEvent[]): void {
     strike(state, shot);
     events.push({ type: 'superStrike', playerId: shot.shooter, target: shot.target });
   }
-  if (shot.stance && shot.dodge && state.tick === shot.impactTick - LEAP_TICKS) {
-    leap(state.players[shot.target]!, shot, shot.stance, shot.dodge);
+  if (shot.dodge && state.tick === shot.impactTick - LEAP_TICKS) {
+    leap(state.players[shot.target]!, shot, shot.dodge);
   }
   if (state.tick === shot.impactTick) {
-    shot.outcome = shot.dodge ? 'dodged' : 'hit';
-    if (shot.outcome === 'hit') push(state.players[shot.target]!.v, shot.direction, SUPER.knockSpeed);
-    events.push({ type: 'superImpact', playerId: shot.target, outcome: shot.outcome });
+    const outcome = shot.dodge ? 'dodged' : 'hit';
+    shot.stage = outcome;
+    if (outcome === 'hit') push(state.players[shot.target]!.v, shot.direction, SUPER.knockSpeed);
+    events.push({ type: 'superImpact', playerId: shot.target, outcome });
   }
-  if (shot.outcome === 'hit' && state.tick === shot.impactTick + DIG_TICKS) push(state.ball.v, shot.direction, -SUPER.dropSpeed);
+  if (shot.stage === 'hit' && state.tick === shot.impactTick + DIG_TICKS) push(state.ball.v, shot.direction, -SUPER.dropSpeed);
 }
 
 /** Vise le ventre de la cible, là où elle se trouve. */
@@ -77,11 +78,12 @@ function strike(state: GameState, shot: SuperShot): void {
   push(ball.v, shot.direction, (distance - TOUCHING) / seconds);
   ball.v.y = (SUPER.impactHeight - ball.p.y) / seconds;
   shot.stance = { ...target.p };
+  shot.stage = 'flight';
 }
 
 /** Bondit de côté, en travers du trajet du ballon. */
-function leap(target: Player, shot: SuperShot, stance: Vec3, side: -1 | 1): void {
-  const { direction } = shot;
+function leap(target: Player, shot: SuperShot, side: -1 | 1): void {
+  const { direction, stance } = shot;
   const aside: Vec3 = { x: side * direction.z, y: 0, z: -side * direction.x };
   shot.stance = {
     x: stance.x + aside.x * SUPER.dodge.distance,
@@ -101,7 +103,7 @@ export function moveSuperBall({ ball, players, superShot: shot, tick }: GameStat
     for (const axis of ['x', 'y', 'z'] as const) ball.p[axis] += ball.v[axis] * DT;
     return true;
   }
-  if (shot.outcome !== 'hit' || tick >= shot.impactTick + DIG_TICKS) return false;
+  if (shot.stage !== 'hit' || tick >= shot.impactTick + DIG_TICKS) return false;
   const target = players[shot.target]!;
   const body = bodyAxis(target);
   ball.p.x = body.x - shot.direction.x * TOUCHING;

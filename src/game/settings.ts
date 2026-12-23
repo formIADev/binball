@@ -11,12 +11,8 @@ export interface Choice<Value> {
 export const PLAYER_COUNTS = [3, 4, 5, 6] as const;
 export const MAX_PLAYERS = Math.max(...PLAYER_COUNTS);
 
-/**
- * Lieux proposés. Leur décor est décrit dans `render/venues.ts`, leur photo dans `ui/menu.ts`.
- * Attention, les noms affichés ont été échangés : dans le code, `office` reste la pièce au parquet
- * (`room.ts`), et `reception` le couloir au comptoir (`reception.ts`).
- */
-export const VENUES = [{ value: 'office', label: 'L’accueil' }, { value: 'reception', label: 'Le bureau' }] as const satisfies readonly Choice<string>[];
+/** Lieux proposés. Leur décor est décrit dans `render/venues.ts`, leur photo dans `ui/menu.ts`. */
+export const VENUES = [{ value: 'room', label: 'L’accueil' }, { value: 'hallway', label: 'Le bureau' }] as const satisfies readonly Choice<string>[];
 export type Venue = (typeof VENUES)[number]['value'];
 
 /**
@@ -43,4 +39,4 @@ export interface GameSettings {
   difficulty: Difficulty;
 }
 
-export const DEFAULT_SETTINGS: GameSettings = { players: PLAYER_COUNT, venue: 'office', speed: 1, difficulty: 'normal' };
+export const DEFAULT_SETTINGS: GameSettings = { players: PLAYER_COUNT, venue: 'room', speed: 1, difficulty: 'normal' };

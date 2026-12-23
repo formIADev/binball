@@ -5,7 +5,7 @@ import { BALL, BIN, BODY, PASS_POWER, PASSES, PLAY, PLAYER_COUNT, ROOM, SERVICE,
 import { isSpecial, movePlayer, strain, toPlayerFrame } from './receive';
 import { nextRandom } from './rng';
 import { createGame, judgeTiming, step } from './step';
-import { kickOff } from './testing';
+import { advance, has, kickOff, strike, SWING } from './testing';
 import type { Command, GameEvent, GameState, PassStyle, Player, Quality, SpecialTouch, Strike, SuperShot, Touch } from './types';
 
 const ids = Array.from({ length: PLAYER_COUNT }, (_, i) => i);
@@ -20,30 +20,12 @@ const run = (state: GameState, commands: Command[] = []) => step(state, commands
 const order = (state: GameState, play: Play): Strike =>
   play.kind === 'pass' ? { style: 'normal', power: PASS_POWER.enough, ...play, playerId: state.active } : { ...play, playerId: state.active };
 
-/** Avance jusqu'à ce que la condition soit vraie, et renvoie les événements traversés. */
-function advance(state: GameState, until: () => boolean, limit = 10 * TICK_RATE): GameEvent[] {
-  const events: GameEvent[] = [];
-  for (let i = 0; !until(); i++) {
-    if (i > limit) throw new Error(`Rien après ${limit} ticks (phase ${state.phase})`);
-    events.push(...run(state));
-  }
-  return events;
-}
-
-const SWING = TIMING.swing * TICK_RATE;
-
 /** Joue le ballon reçu avec un décalage en ticks par rapport à l'appui idéal. */
-function playAt(state: GameState, play: Play, offset = 0): GameEvent[] {
-  const contact = state.flight!.contactTick;
-  const events = advance(state, () => state.tick === contact - SWING + offset);
-  events.push(...run(state, [order(state, play)]));
-  if (offset <= SWING) events.push(...advance(state, () => state.tick > contact));
-  return events;
-}
+const playAt = (state: GameState, play: Play, offset = 0): GameEvent[] => strike(state, order(state, play), -offset);
 
 const types = (events: GameEvent[]) => events.map((e) => e.type);
 /** Passe complètement ratée, au hasard : elle n'arrive jamais. Voir `chase.test.ts`. */
-const flubbed = (events: GameEvent[]) => types(events).includes('flub');
+const flubbed = (events: GameEvent[]) => has(events, 'flub');
 
 describe('balistique', () => {
   it('atteint la cible au nombre de ticks annoncé', () => {
@@ -705,8 +687,8 @@ describe('super-tir', () => {
       if (types(playAt(state, { kind: 'super', target: 4 })).includes('miss')) continue;
       const { dodge } = state.superShot!;
       drawn[dodge === null ? 'hit' : dodge < 0 ? 'left' : 'right']++;
-      advance(state, () => state.superShot!.outcome !== null);
-      expect(state.superShot!.outcome).toBe(dodge === null ? 'hit' : 'dodged');
+      advance(state, () => ['hit', 'dodged'].includes(state.superShot!.stage));
+      expect(state.superShot!.stage).toBe(dodge === null ? 'hit' : 'dodged');
     }
     expect((drawn.left + drawn.right) / games).toBeGreaterThan(SUPER.dodge.share - 0.08);
     expect((drawn.left + drawn.right) / games).toBeLessThan(SUPER.dodge.share + 0.08);
@@ -759,7 +741,7 @@ describe('super-tir', () => {
     for (const [shooter, target] of pairs) {
       const state = receivedBy(shooter);
       playAt(state, { kind: 'super', target });
-      advance(state, () => state.superShot!.stance !== null);
+      advance(state, () => state.superShot!.stage !== 'charge');
       expect(Math.hypot(state.ball.v.x, state.ball.v.z)).toBeGreaterThan(11);
     }
   });

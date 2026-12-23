@@ -12,7 +12,7 @@ export interface Lamp extends Glow {
   position: readonly [number, number, number];
 }
 
-/** Ce qui donne son ambiance à la pièce : lumière générale, teinte des murs et tirage de l'image. */
+/** Ce qui donne son ambiance à un lieu : ses lumières et le tirage de l'image. */
 export interface Atmosphere {
   /** Lumière diffuse, venue du haut et renvoyée par le sol. */
   ambient: Glow & { ground: string };
@@ -22,14 +22,18 @@ export interface Atmosphere {
   back: Glow;
   /** Les sources qui éclairent vraiment la pièce. Toujours trois : en changer le nombre recompilerait tous les shaders. */
   lamps: readonly [Lamp, Lamp, Lamp];
-  wall: string;
-  sideWall: string;
-  /** Force des reflets du parquet. 1 : comme un vrai vernis. */
-  floorReflection: number;
   exposure: number;
   contrast: number;
   /** Teinte des coins assombris de l'image, de 0 à 1. */
   vignette: readonly [number, number, number];
+}
+
+/** Celle de la pièce au parquet (`room.ts`), avec la teinte de ses murs. */
+interface RoomAtmosphere extends Atmosphere {
+  wall: string;
+  sideWall: string;
+  /** Force des reflets du parquet. 1 : comme un vrai vernis. */
+  floorReflection: number;
 }
 
 /** Lampadaire près du mur, globes devant la fenêtre, et halo du néon. */
@@ -41,7 +45,7 @@ function officeLamps(floorLamp: Glow, globes: Glow, neon: Glow): Atmosphere['lam
   ];
 }
 
-const STYLIZED: Atmosphere = {
+const STYLIZED: RoomAtmosphere = {
   ambient: { color: '#b9b4e8', ground: '#8a6a78', intensity: 0.42 },
   ceiling: { color: '#ffdcae', intensity: 3 },
   front: { color: '#ffd2a6', intensity: 1.5 },
@@ -56,7 +60,7 @@ const STYLIZED: Atmosphere = {
   vignette: [0.03, 0.02, 0.08],
 };
 
-const NEUTRAL: Atmosphere = {
+const NEUTRAL: RoomAtmosphere = {
   ambient: { color: '#f3f4ff', ground: '#a3958a', intensity: 0.42 },
   ceiling: { color: '#fff3e6', intensity: 2.6 },
   front: { color: '#fff3e8', intensity: 1.7 },
@@ -72,7 +76,6 @@ const NEUTRAL: Atmosphere = {
   vignette: [0.02, 0.02, 0.02],
 };
 
-/** Celle de la pièce au parquet (`room.ts`). */
 export const ATMOSPHERE = REALISTIC ? NEUTRAL : STYLIZED;
 
 /** Lumière blanche de bureaux en journée, réchauffée sous le comptoir. */
@@ -86,9 +89,6 @@ export const RECEPTION_ATMOSPHERE: Atmosphere = {
     { color: '#f1f6ff', intensity: 5, range: 6, position: [-0.2, 2.6, 2] },
     { color: '#fff3e2', intensity: 4, range: 6, position: [-2.5, 2.6, 1] },
   ],
-  wall: '#e4e4e2',
-  sideWall: '#e4e4e2',
-  floorReflection: 0,
   exposure: 1.03,
   contrast: 1.1,
   vignette: [0.05, 0.05, 0.06],

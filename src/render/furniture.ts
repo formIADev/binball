@@ -204,7 +204,7 @@ function blade(kit: Kit, m: Materials, hex: string, length: number, width: numbe
 
 const GREENS = ['#3f7d4e', '#4f8f56', '#2f6a4a', '#5f9a58'] as const;
 
-export function succulent(kit: Kit, m: Materials, seed: number, [x, y, z]: Triple, size = 1): void {
+function succulent(kit: Kit, m: Materials, seed: number, [x, y, z]: Triple, size = 1): void {
   const random = dice(seed);
   kit.turned(m.satin, random.pick(['#e9dfd0', '#5a5f8f', '#a5566a']), [[0, 0], [0.042 * size, 0], [0.056 * size, 0.09 * size], [0.048 * size, 0.09 * size], [0.046 * size, 0.075 * size], [0, 0.075 * size]], [x, y, z], 18);
   for (let i = 0; i < 13; i++) {

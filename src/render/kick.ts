@@ -1,4 +1,5 @@
 import { DT, GAME_SPEED, SERVICE, TIMING } from '../sim/config';
+import { clamp } from '../sim/math';
 import type { GameState, Touch } from '../sim/types';
 
 /** Avancement de l'animation de frappe, de 0 à 1 : jambe armée, puis pied sur le ballon. */
@@ -61,7 +62,7 @@ export function servePose({ tick, phase, serve, flight, active }: GameState, id:
     const left = serve.liftTick === null ? Infinity : (serve.liftTick - tick) * DT;
     return {
       progress: Math.min(1, ((tick - serve.rollTick) * DT) / STEP_ON_SECONDS),
-      under: Math.min(1, Math.max(0, 1 - left / SERVICE.scoopSeconds)),
+      under: clamp(1 - left / SERVICE.scoopSeconds),
     };
   }
   const following = phase === 'rally' && flight?.kind === 'lift' && (tick - flight.startTick) * DT < FOLLOW_SECONDS;

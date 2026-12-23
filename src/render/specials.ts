@@ -1,6 +1,7 @@
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { BALL, GAME_SPEED } from '../sim/config';
+import { clamp, smooth } from '../sim/math';
 import type { SpecialTouch, Vec3 } from '../sim/types';
 import type { Clip, Poser, Side } from './pose';
 
@@ -58,9 +59,6 @@ const CROUCH = 0.09;
 const LOWEST = -0.12;
 const HIGHEST = 0.36;
 const UP = Vector3.Up();
-
-const smooth = (t: number) => t * t * (3 - 2 * t);
-const clamp = (t: number) => Math.min(1, Math.max(0, t));
 
 /**
  * Pose le joueur pour un geste spécial : au contact, le front, le genou ou le talon est
@@ -165,4 +163,5 @@ export function slide(body: TransformNode, yaw: number, { x, y, z }: Vector3): v
   body.position.z += x * Math.sin(yaw) + z * Math.cos(yaw);
 }
 
-const facing = (yaw: number) => new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+/** Direction regardée quand on est tourné de `yaw`. */
+export const facing = (yaw: number) => new Vector3(Math.sin(yaw), 0, Math.cos(yaw));

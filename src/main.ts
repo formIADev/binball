@@ -1,5 +1,5 @@
 import '@fontsource/lilita-one/latin-400.css';
-import { DEFAULT_SETTINGS, MAX_PLAYERS } from './game/settings';
+import { DEFAULT_SETTINGS, MAX_PLAYERS, type GameSettings } from './game/settings';
 import { createLocalController } from './input/localController';
 import { buildBall } from './render/ball';
 import { buildBin } from './render/bin';
@@ -14,7 +14,7 @@ import { ballStretch } from './render/superShot';
 import { createVenues } from './render/venues';
 import { BODY, DT, PLAY } from './sim/config';
 import { createGame, step } from './sim/step';
-import type { GameEvent, Vec3 } from './sim/types';
+import type { GameEvent, GameState, Vec3 } from './sim/types';
 import './style.css';
 import { createHud, type Gauge } from './ui/hud';
 import { createMenu } from './ui/menu';
@@ -39,14 +39,33 @@ const markers = buildMarkers(stage);
 const fire = buildFire(stage);
 const effects = createEffects(stage);
 const venues = createVenues(stage, bin, effects);
+
+let state!: GameState;
+let previous!: ReturnType<typeof snapshot>;
+let speed!: number;
+let foreshortening!: number;
+
+const snapshot = () => ({
+  ball: { ...state.ball.p },
+  players: state.players.map((player) => ({ ...player.p })),
+});
+
+/** Prépare une partie : son lieu, sa caméra et ses joueurs, à leur place. */
+async function open(settings: GameSettings): Promise<void> {
+  const venue = await venues.show(settings.venue);
+  rig.settle(venue.view);
+  ({ foreshortening } = venue);
+  ({ speed } = settings);
+  state = createGame(Date.now(), settings.players, venue.field, settings.difficulty);
+  previous = snapshot();
+  characters.reset();
+}
+
 // Attend aussi la compilation des shaders : le jeu ne démarre pas sur des saccades.
-await venues.show(DEFAULT_SETTINGS.venue);
+await open(DEFAULT_SETTINGS);
 const hud = createHud(overlay);
 const speedLines = createSpeedLines(overlay);
 
-let state = createGame(Date.now());
-let speed = DEFAULT_SETTINGS.speed;
-let foreshortening = 0.01;
 /** `intro` : aucune partie lancée, les joueurs attendent derrière le menu. */
 let mode: 'intro' | 'playing' | 'paused' = 'intro';
 let best = Number(localStorage.getItem(BEST_KEY)) || 0;
@@ -58,10 +77,6 @@ const controller = createLocalController(canvas, (id) => {
   return rig.toScreen(home.x * scale, 1, home.z * scale);
 });
 
-const snapshot = () => ({
-  ball: { ...state.ball.p },
-  players: state.players.map((player) => ({ ...player.p })),
-});
 const mix = (a: Vec3, b: Vec3, t: number): Vec3 => ({
   x: a.x + (b.x - a.x) * t,
   y: a.y + (b.y - a.y) * t,
@@ -104,7 +119,6 @@ function passGauge(now: number): Gauge | null {
   return { power, charging: !waiting, side, ...rig.toScreen(x, y, z) };
 }
 
-let previous = snapshot();
 /** Instant réel jusqu'auquel la simulation a avancé. */
 let clock = performance.now();
 let lastFrame = clock;
@@ -119,13 +133,7 @@ function setMode(next: typeof mode): void {
 setMode('intro');
 createMenu(document.querySelector<HTMLElement>('#menu')!, {
   async start(settings) {
-    const venue = await venues.show(settings.venue);
-    rig.settle(venue.view);
-    ({ foreshortening } = venue);
-    state = createGame(Date.now(), settings.players, venue.field, settings.difficulty);
-    speed = settings.speed;
-    previous = snapshot();
-    characters.reset();
+    await open(settings);
     setMode('playing');
   },
   pause: () => setMode('paused'),
@@ -166,6 +174,6 @@ stage.engine.runRenderLoop(() => {
   stage.scene.render();
   // Après le rendu, qui met à jour la projection : la jauge ne traîne pas derrière la caméra.
   hud.update(state, best, style, passGauge(now));
-  const blazing = state.superShot?.stance && state.superShot.outcome === null;
+  const blazing = state.superShot?.stage === 'flight';
   speedLines.update(blazing ? rig.toScreen(ballPosition.x, ballPosition.y, ballPosition.z) : null);
 });

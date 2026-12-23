@@ -57,6 +57,8 @@ const BASKET_SHAKE = 0.7;
 const FLOOR_SHAKE = 0.8;
 /** Élargissement du champ au départ d'une passe directe. */
 const DIRECT_PUNCH = 0.09;
+/** Le même effet pour une passe à pleine puissance. */
+const STRONG_PUNCH = 0.14;
 const SUPER_SHAKE = 1;
 const SUPER_PUNCH = 0.2;
 /** Après un super-tir, la caméra quitte la cible ce temps avant le service suivant. */
@@ -66,8 +68,6 @@ const SUPER_DISTANCE = 3.5;
 const SUPER_MARGIN = 0.7;
 /** Demi-largeur visible à un mètre, au format le plus étroit. */
 const HALF_WIDTH = MIN_ASPECT * Math.tan(LANDSCAPE_FOV / 2);
-/** Le même effet pour une passe à pleine puissance. */
-const STRONG_PUNCH = 0.14;
 
 const CENTER: Vec3 = { x: 0, y: PLAY.kickHeight, z: 0 };
 
@@ -106,7 +106,7 @@ function shotFraming(ball: Vec3): Framing {
 function superFraming({ superShot, players }: GameState): Framing | null {
   if (!superShot) return null;
   const target = bodyAxis(players[superShot.target]!);
-  const actors = superShot.outcome === null ? [bodyAxis(players[superShot.shooter]!), target] : [target];
+  const actors = superShot.stage === 'charge' || superShot.stage === 'flight' ? [bodyAxis(players[superShot.shooter]!), target] : [target];
   const x = actors.reduce((sum, actor) => sum + actor.x, 0) / actors.length;
   const z = actors.reduce((sum, actor) => sum + actor.z, 0) / actors.length;
   const back = actors.map((actor) => actor.z - Math.max(SUPER_DISTANCE, (Math.abs(actor.x - x) + SUPER_MARGIN) / HALF_WIDTH));

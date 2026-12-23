@@ -23,8 +23,8 @@ export interface VenuePlan {
 }
 
 const PLANS: Record<Venue, VenuePlan> = {
-  office: { build: buildRoom, atmosphere: ATMOSPHERE, bin: BIN_LOOKS.beige, field: OPEN_FIELD, view: HIGH_VIEW, foreshortening: 0.01 },
-  reception: { build: buildReception, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green, field: HALLWAY_FIELD, view: HALLWAY_VIEW, foreshortening: 0.18 },
+  room: { build: buildRoom, atmosphere: ATMOSPHERE, bin: BIN_LOOKS.beige, field: OPEN_FIELD, view: HIGH_VIEW, foreshortening: 0.01 },
+  hallway: { build: buildReception, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green, field: HALLWAY_FIELD, view: HALLWAY_VIEW, foreshortening: 0.18 },
 };
 
 export interface Venues {

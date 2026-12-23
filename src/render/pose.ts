@@ -4,7 +4,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 
 /** Animations présentes dans chaque fichier de personnages. */
-export const CLIPS = ['idle', 'kick', 'runForward', 'runBack', 'runLeft', 'runRight', 'cheer'] as const;
+const CLIPS = ['idle', 'kick', 'runForward', 'runBack', 'runLeft', 'runRight', 'cheer'] as const;
 export type Clip = (typeof CLIPS)[number];
 
 /** `progress` va de 0 (début de l'animation) à 1 (fin), quelle que soit sa durée. */

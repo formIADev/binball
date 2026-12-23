@@ -1,5 +1,5 @@
-import officePhoto from '../assets/menu/office.webp';
-import receptionPhoto from '../assets/menu/reception.webp';
+import roomPhoto from '../assets/menu/office.webp';
+import hallwayPhoto from '../assets/menu/reception.webp';
 import { DEFAULT_SETTINGS, DIFFICULTIES, MAX_PLAYERS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
 import { SHIRTS } from '../render/palette';
 
@@ -24,7 +24,7 @@ function choices<Value extends string | number>(
   return `<fieldset class="${name}"><legend>${legend}</legend><div class="tiles">${tiles.join('')}</div></fieldset>`;
 }
 
-const VENUE_PHOTOS: Record<Venue, string> = { office: officePhoto, reception: receptionPhoto };
+const VENUE_PHOTOS: Record<Venue, string> = { room: roomPhoto, hallway: hallwayPhoto };
 
 /** Un collègue vu de face, à la couleur de sa chemise. */
 const mate = (shirt: string) => `

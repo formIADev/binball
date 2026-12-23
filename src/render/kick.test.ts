@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PASS_POWER, SERVICE, TICK_RATE, TIMING } from '../sim/config';
+import { PASS_POWER, SERVICE, TICK_RATE } from '../sim/config';
 import { createGame, step } from '../sim/step';
-import { kickOff } from '../sim/testing';
+import { kickOff, SWING } from '../sim/testing';
 import { KICK_CONTACT, KICK_WINDUP, kickProgress, reachProgress, servePose } from './kick';
 
 const NEVER = Infinity;
@@ -10,7 +10,7 @@ const NEVER = Infinity;
 function receiving(early: number) {
   const state = createGame(1);
   kickOff(state, 2);
-  const press = state.flight!.contactTick - TIMING.swing * TICK_RATE - early;
+  const press = state.flight!.contactTick - SWING - early;
   while (state.tick < press) step(state, []);
   return state;
 }

@@ -8,6 +8,7 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import { BALL } from '../sim/config';
+import { clamp } from '../sim/math';
 import type { GameEvent, GameState, Vec3 } from '../sim/types';
 import { light } from './palette';
 import type { Stage } from './scene';
@@ -32,15 +33,13 @@ const SPECK = 0.001;
 /** Étincelles projetées par la frappe et par l'impact. */
 const SPARKS = 70;
 
-const clamp = (t: number) => Math.min(1, Math.max(0, t));
-
 /** Force du feu autour du ballon, de 0 à 1. */
 function heatOf(state: GameState): number {
   const shot = state.superShot;
   if (!shot || state.phase !== 'super') return 0;
   const t = sinceStrike(state, shot);
   if (t < 0) return 0.6 * clamp(1 + t / KINDLE_SECONDS);
-  return shot.outcome === 'hit' ? clamp(1 - sinceImpact(state, shot) / QUENCH_SECONDS) : 1;
+  return shot.stage === 'hit' ? clamp(1 - sinceImpact(state, shot) / QUENCH_SECONDS) : 1;
 }
 
 /** Le feu du super-tir : flammes autour du ballon, traîne de comète, onde de choc et étincelles. */
@@ -162,11 +161,11 @@ export function buildFire({ scene }: Stage): FireView {
       flames.emitRate = 900 * heat;
 
       const shot = state.superShot;
-      const flying = shot !== null && shot.stance !== null && heat > 0;
+      const flying = shot !== null && shot.stage !== 'charge' && heat > 0;
       for (const tail of tails) tail.setEnabled(flying);
       if (flying) {
         const { x, y, z } = state.ball.v;
-        const heading = shot.outcome === 'hit' ? superDirection(state, shot) : new Vector3(x, y, z).normalize();
+        const heading = shot.stage === 'hit' ? superDirection(state, shot) : new Vector3(x, y, z).normalize();
         // Elle raccourcit quand le mur a freiné le ballon.
         const grown = clamp(sinceStrike(state, shot) / 0.06) * clamp(Math.hypot(x, y, z) / FULL_TAIL_SPEED) * heat;
         tails.forEach((tail, i) => {

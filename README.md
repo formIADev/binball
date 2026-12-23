@@ -95,7 +95,7 @@ Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu pre
   - Dans les deux cas, le ballon finit au sol et la série est perdue. C'est ensuite la cible qui engage.
 - Une passe qui n'est pas parfaite est de temps en temps complètement ratée (3 % des bonnes et 8 % des limites, au niveau normal) : le ballon part derrière le joueur ou lui reste dans les pieds.
 - Tir manqué ou passe complètement ratée, le joueur le plus proche court reprendre le ballon, même quand il n'a aucune chance d'y arriver. Il l'atteint le plus souvent s'il peut attendre le rebond au sol. Sans rebond permis, c'est rare à l'accueil, plus fréquent au bureau, où les joueurs sont plus proches de la poubelle. Tu prends la main sur lui, et tu frappes sur l'anneau comme d'habitude. La série continue : la cagnotte et le multiplicateur restent les mêmes.
-- Entre deux paniers, le ballon a droit à un seul rebond au sol ou sur un meuble : le joueur le plus proche essaie alors de le reprendre. Le post-it de la cagnotte indique si ce rebond est encore permis. Seul un panier le rend, pas une série perdue. Un ballon d'engagement qui retombe ne le consomme pas.
+- À chaque série, le ballon a droit à un seul rebond au sol ou sur un meuble : le joueur le plus proche essaie alors de le reprendre. Le post-it de la cagnotte indique si ce rebond est encore permis. Il revient à la série suivante, après un panier comme après un ballon perdu. Un ballon d'engagement qui retombe ne le consomme pas.
 - Un panier rapporte cagnotte × multiplicateur. Au rebond suivant, la série est perdue, mais pas le score.
 
 ## Organisation du code
@@ -104,6 +104,7 @@ Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu pre
 - `src/sim/config.ts` : tous les réglages de gameplay.
 - `src/sim/field.ts` : le terrain de chaque lieu, c'est-à-dire les places des joueurs autour de la poubelle et les meubles sur lesquels rebondit un ballon manqué ou perdu.
 - `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`.
+- `src/sim/math.ts` : petits calculs partagés avec l'affichage (distance au sol, bornes, adoucissement).
 - `src/sim/chase.ts` : le ballon libre, après un tir manqué, une passe complètement ratée ou un rebond. Son trajet est prévu avec la physique de la partie, puis le joueur le plus proche choisit où le reprendre. Réglé par `CHASE` dans `config.ts`, et les passes ratées par `FLUB`.
 - `src/sim/superShot.ts` : le super-tir, de l'élan à l'impact. Vitesse, élan et part d'esquives sont réglés par `SUPER` dans `config.ts`.
 - `src/game/settings.ts` : les réglages d'une nouvelle partie et leurs valeurs par défaut. Ce que change chaque niveau est dans `DIFFICULTY` (`config.ts`). La vitesse n'accélère que l'écoulement du temps, dans `main.ts` : la simulation n'en sait rien.
@@ -115,4 +116,4 @@ Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu pre
   - La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
 - `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`. Essai réaliste : personnage de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; textures de [Poly Haven](https://polyhaven.com), CC0, détaillées dans `src/assets/textures/CREDITS.md`.
 - `src/input/` : clavier et souris, traduits en commandes.
-- `src/ui/` : affichage du score (`hud.ts`) et menu (`menu.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu. Les noms affichés des deux lieux ont été échangés : dans le code, `office` est « L'accueil » et `reception` « Le bureau ».
+- `src/ui/` : affichage du score (`hud.ts`) et menu (`menu.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.

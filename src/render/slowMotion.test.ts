@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TICK_RATE, TIMING } from '../sim/config';
 import { createGame, step } from '../sim/step';
-import { kickOff } from '../sim/testing';
+import { kickOff, SWING } from '../sim/testing';
 import { shotTimeScale } from './slowMotion';
 
 describe('ralenti', () => {
@@ -11,7 +10,7 @@ describe('ralenti', () => {
     const contact = state.flight!.contactTick;
     while (state.phase === 'rally') {
       expect(shotTimeScale(state)).toBe(1);
-      step(state, state.tick === contact - TIMING.swing * TICK_RATE ? [{ playerId: 2, kind: 'shot' }] : []);
+      step(state, state.tick === contact - SWING ? [{ playerId: 2, kind: 'shot' }] : []);
     }
     expect(shotTimeScale(state)).toBe(1);
 

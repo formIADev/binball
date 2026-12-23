@@ -29,7 +29,7 @@ export type SpecialTouch = 'head' | 'knee' | 'heel';
 
 /**
  * - `service` : le ballon est au sol, devant le joueur actif, qui doit le ramener puis le lever
- * - `rally`   : le ballon vole vers le joueur actif, sur une passe ou parce qu'il vient de le lever
+ * - `rally`   : le ballon vole vers le joueur actif, sur une passe ou parce qu'il vient de le lever, ou il est libre
  * - `shot`    : le ballon vole vers la poubelle, personne ne peut le jouer
  * - `super`   : un super-tir se prépare, vole vers un joueur ou retombe
  * - `pause`   : panier marqué ou ballon tombé, avant le service suivant
@@ -112,12 +112,12 @@ export interface SuperShot {
   impactTick: number;
   /** Trajet du ballon au sol, de longueur 1. Nul avant la frappe. */
   direction: Vec3;
-  /** Où se tient la cible : elle attend le ballon, ou s'en écarte. Null avant la frappe. */
-  stance: Vec3 | null;
+  /** Où se tient la cible : à sa place pendant l'élan, puis elle attend le ballon, ou s'en écarte. */
+  stance: Vec3;
   /** Côté où elle bondira au dernier moment, tiré au sort dès l'élan. Null si elle prend le ballon dans le ventre. */
   dodge: -1 | 1 | null;
-  /** Null tant que le ballon n'est pas arrivé. */
-  outcome: 'hit' | 'dodged' | null;
+  /** Le tireur prend son élan, le ballon file vers la cible, puis l'atteint ou la manque. */
+  stage: 'charge' | 'flight' | 'hit' | 'dodged';
 }
 
 export interface GameState {
@@ -141,7 +141,7 @@ export interface GameState {
   buffered: { command: Strike; quality: Quality } | null;
   /** L'unique essai de cette réception a été consommé. */
   attemptUsed: boolean;
-  /** Le ballon a déjà rebondi une fois au sol depuis le dernier panier : la prochaine fois, il sera perdu. */
+  /** Le ballon a déjà rebondi une fois au sol pendant cette série : la prochaine fois, il sera perdu. */
   bounceUsed: boolean;
   pot: number;
   multiplier: number;
@@ -173,7 +173,7 @@ export type GameEvent =
   | { type: 'flub'; playerId: number; way: 'behind' | 'feet' }
   /** Ce joueur court après un ballon libre. */
   | { type: 'loose'; playerId: number; cause: LooseCause }
-  /** Le ballon touche le sol, mais peut encore être repris : l'unique rebond permis entre deux paniers. */
+  /** Le ballon touche le sol, mais peut encore être repris : l'unique rebond permis par série. */
   | { type: 'bounce' }
   /** Le ballon attendu est hors de portée. */
   | { type: 'miss'; playerId: number }
