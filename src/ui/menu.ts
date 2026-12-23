@@ -1,10 +1,11 @@
+import ball from '../assets/menu/ball.svg';
 import roomPhoto from '../assets/menu/office.webp';
 import hallwayPhoto from '../assets/menu/reception.webp';
-import { DEFAULT_SETTINGS, DIFFICULTIES, MAX_PLAYERS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
+import { DEFAULT_SETTINGS, DIFFICULTIES, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
 import { cleanName, CODE_LENGTH, NAME_LENGTH, readCode, type OnlineSettings } from '../net/protocol';
 import { NetError, type Trouble } from '../net/transport';
-import { SHIRTS } from '../render/palette';
 import { createShareBox } from './share';
+import { TEAM } from './team';
 
 export interface MenuActions {
   /** Partie en cours, éventuellement en pause, ou null. */
@@ -52,12 +53,8 @@ function choices<Value extends string | number>(
 
 const VENUE_PHOTOS: Record<Venue, string> = { room: roomPhoto, hallway: hallwayPhoto };
 
-/** Un collègue vu de face, à la couleur de sa chemise. */
-const mate = (shirt: string) => `
-  <svg viewBox="0 0 40 56" style="color: ${shirt}"><circle cx="20" cy="13" r="10"/><path d="M4 56V41a14 14 0 0 1 14-14h4a14 14 0 0 1 14 14v15z"/></svg>`;
-
 /** Le ballon du jeu, à facettes. Il sert de point sur le i. */
-const BALL = `<svg class="ball" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#ff8a3d"/><path fill="#fff3dc" d="m20 12 7.6 5.5-2.9 9h-9.4l-2.9-9zM12 1.700 20 6l8-4.300a20 20 0 0 0-16 0zM39.900 18l-6.500-6.500 1.300-5A20 20 0 0 1 39.900 18zM.1 18l6.500-6.500-1.300-5A20 20 0 0 0 .1 18zM34 34.300l-8.500-1 -2.500 6.500A20 20 0 0 0 34 34.300zM6 34.300l8.500-1 2.500 6.500A20 20 0 0 1 6 34.300z"/></svg>`;
+const BALL = `<img class="ball" src="${ball}" alt="">`;
 
 const chevrons = (count: number) => `<svg viewBox="0 0 ${12 * count + 8} 24">${Array.from({ length: count }, (_, i) =>
   `<path d="m${12 * i + 4} 4 8 8-8 8"/>`).join('')}</svg>`;
@@ -124,7 +121,7 @@ export function createMenu(root: HTMLElement, soundButton: HTMLElement, actions:
   const team = document.createElement('div');
   team.className = 'team';
   team.setAttribute('aria-hidden', 'true');
-  team.innerHTML = SHIRTS.slice(0, MAX_PLAYERS).map(mate).join('');
+  team.innerHTML = TEAM;
   find('.players .tiles').before(team);
   const showTeam = () => {
     const count = Number(new FormData(form).get('players'));

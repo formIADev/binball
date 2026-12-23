@@ -39,4 +39,4 @@ export interface GameSettings {
   difficulty: Difficulty;
 }
 
-export const DEFAULT_SETTINGS: GameSettings = { players: PLAYER_COUNT, venue: 'room', speed: 1, difficulty: 'normal' };
+export const DEFAULT_SETTINGS: GameSettings = { players: PLAYER_COUNT, venue: 'hallway', speed: 1, difficulty: 'normal' };

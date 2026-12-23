@@ -1,4 +1,3 @@
-import '@fontsource/lilita-one/latin-400.css';
 import { createImpactListener, cuesFor, type Cue } from './audio/cues';
 import { createSoundPlayer } from './audio/player';
 import { createLocalSession, type Session, type Show } from './game/session';
@@ -19,14 +18,14 @@ import { createGpuTimer } from './render/gpuTimer';
 import { buildMarkers, strikePoint } from './render/markers';
 import { createStage } from './render/scene';
 import { ballStretch } from './render/superShot';
-import { createVenues } from './render/venues';
+import { createVenues, type VenueStep } from './render/venues';
 import { BODY, PLAY } from './sim/config';
 import type { Field } from './sim/field';
 import { createGame } from './sim/step';
 import type { Vec3 } from './sim/types';
-import './style.css';
 import { createFrameMeter } from './ui/frameMeter';
 import { createHud, type Gauge } from './ui/hud';
+import { createLoading } from './ui/loading';
 import { createMenu } from './ui/menu';
 import { createNameTags } from './ui/nameTags';
 import { createSoundButton } from './ui/soundButton';
@@ -43,14 +42,18 @@ const STEREO_WIDTH = 0.6;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const overlay = document.querySelector<HTMLElement>('#hud')!;
+const loading = createLoading(document.querySelector<HTMLElement>('#loading')!);
+const giveUp = (error: unknown): never => {
+  loading.fail();
+  throw error;
+};
+
+await loading.step('team');
 const stage = createStage(canvas);
 const rig = createCameraRig(stage, canvas);
 const bin = buildBin(stage);
 const ball = buildBall(stage);
-const characters = await buildCharacters(stage, MAX_PLAYERS).catch((error: unknown) => {
-  overlay.textContent = 'Impossible de charger les personnages. Recharge la page pour réessayer.';
-  throw error;
-});
+const characters = await buildCharacters(stage, MAX_PLAYERS, loading.welcome).catch(giveUp);
 const markers = buildMarkers(stage);
 const fire = buildFire(stage);
 const effects = createEffects(stage);
@@ -98,8 +101,8 @@ function playHere(players = DEFAULT_SETTINGS.players, difficulty = DEFAULT_SETTI
 }
 
 /** Prépare un lieu, sa caméra et une partie en solo, qui attend derrière le menu. */
-async function open({ venue, speed, difficulty, players }: OnlineSettings & Partial<GameSettings>): Promise<Field> {
-  const { field: terrain, foreshortening, view } = await venues.show(venue);
+async function open({ venue, speed, difficulty, players }: OnlineSettings & Partial<GameSettings>, step?: (name: VenueStep) => Promise<void>): Promise<Field> {
+  const { field: terrain, foreshortening, view } = await venues.show(venue, step);
   rig.settle(view);
   sound.settle(venue);
   field = terrain;
@@ -110,7 +113,7 @@ async function open({ venue, speed, difficulty, players }: OnlineSettings & Part
 }
 
 // Attend aussi la compilation des shaders : le jeu ne démarre pas sur des saccades.
-await open(DEFAULT_SETTINGS);
+await open(DEFAULT_SETTINGS, loading.step).catch(giveUp);
 const hud = createHud(overlay);
 const nameTags = createNameTags(overlay, MAX_PLAYERS, rig.toScreen);
 const speedLines = createSpeedLines(overlay);
@@ -271,3 +274,5 @@ stage.engine.runRenderLoop(() => {
   const blazing = state.superShot?.stage === 'flight';
   speedLines.update(blazing ? rig.toScreen(ballPosition.x, ballPosition.y, ballPosition.z) : null);
 });
+// La première image est longue à calculer : elle se fait derrière l'écran de chargement.
+stage.scene.onAfterRenderObservable.addOnce(() => requestAnimationFrame(loading.finish));

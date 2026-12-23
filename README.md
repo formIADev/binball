@@ -29,7 +29,7 @@ Le menu d'intro propose **Nouvelle partie**, avec quatre réglages :
 | Réglage | Choix | Par défaut |
 |---|---|---|
 | Nombre de joueurs, au total | 3 à 6 | 5 |
-| Lieu | L'accueil, le bureau | L'accueil |
+| Lieu | L'accueil, le bureau | Le bureau |
 | Vitesse du jeu | Lente (× 0,75), normale, rapide (× 1,2) | Normale |
 | Niveau | Facile, normal, expert | Normal |
 
@@ -173,4 +173,4 @@ Tout le monde doit ouvrir la même version du jeu :
   - `cues.ts` : quel son pour quel événement du jeu, et les chocs que le jeu n'annonce pas (murs, meubles, ballon déjà perdu).
   - `player.ts` : la lecture. Le navigateur n'autorise le son qu'après un premier clic ou une première touche.
 - `src/input/` : clavier et souris, traduits en commandes.
-- `src/ui/` : affichage du score (`hud.ts`), menu (`menu.ts`), pseudos au-dessus des têtes (`nameTags.ts`) et code de partage (`share.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.
+- `src/ui/` : affichage du score (`hud.ts`), menu (`menu.ts`), pseudos au-dessus des têtes (`nameTags.ts`), code de partage (`share.ts`) et écran de chargement (`loading.ts`). Ce dernier est écrit dans `index.html`, pour s'afficher avant l'arrivée du code : chaque collègue y apparaît quand son modèle 3D est prêt, et le ballon avance vers la poubelle à chaque étape. Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu, et le ballon dessiné.

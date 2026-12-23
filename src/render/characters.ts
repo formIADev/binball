@@ -242,16 +242,31 @@ function rest(rig: Rig): void {
   rig.springs.settle();
 }
 
-/** `count` : le plus grand nombre de joueurs possible. `update` n'en montre que ce qu'il faut. */
-export async function buildCharacters(stage: Stage, count: number): Promise<CharactersView> {
+/**
+ * `count` : le plus grand nombre de joueurs possible. `update` n'en montre que ce qu'il faut.
+ * `arrived` suit le chargement : les joueurs dont le modèle vient d'être prêt, s'il y en a, et la part des fichiers déjà reçue.
+ */
+export async function buildCharacters(stage: Stage, count: number, arrived: (players: readonly number[], share: number) => void): Promise<CharactersView> {
   const looks = Array.from({ length: count }, (_, id) => LOOKS[id % LOOKS.length]!);
   const files = new Set<keyof typeof MODELS>(looks.map((look) => look.model));
   if (REALISTIC) files.add('animations');
   const models = new Map<keyof typeof MODELS, AssetContainer>();
+  // En octets : tous téléchargés de front, les fichiers n'arrivent en entier que presque à la fin.
+  const received = new Map<keyof typeof MODELS, number>();
+  const progress = (name: keyof typeof MODELS, share: number, players: readonly number[] = []) => {
+    received.set(name, share);
+    arrived(players, [...received.values()].reduce((sum, value) => sum + value, 0) / files.size);
+  };
   await Promise.all([...files].map(async (name) => {
     // Aucune animation ne démarre seule : `pose.ts` les lit, et a besoin de la pose de repos.
     const pluginOptions = { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } };
-    models.set(name, await LoadAssetContainerAsync(MODELS[name], stage.scene, { pluginExtension: '.glb', pluginOptions }));
+    models.set(name, await LoadAssetContainerAsync(MODELS[name], stage.scene, {
+      pluginExtension: '.glb',
+      pluginOptions,
+      // Sans taille annoncée, sa part n'est comptée qu'une fois le modèle prêt.
+      onProgress: ({ lengthComputable, loaded, total }) => lengthComputable && progress(name, Math.min(1, loaded / total)),
+    }));
+    progress(name, 1, looks.flatMap(({ model }, id) => (model === name ? [id] : [])));
   }));
   const shared = models.get('animations')?.animationGroups;
   const rigs = looks.map((look, id) => buildRig(stage, models.get(look.model)!, shared, look, id));

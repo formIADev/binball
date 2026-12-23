@@ -1,8 +1,14 @@
+@import '@fontsource/lilita-one/latin-400.css';
+
 :root {
   --ink: #f3f6fa;
   --ink-soft: #b7c2d3;
   --paper: #ffe27a;
   --paper-ink: #3a2f0b;
+  /* Couleurs du tapis : menu et écran de chargement. */
+  --panel: #3a4680;
+  --panel-dark: #262e59;
+  --tile: #4f5da3;
   font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, sans-serif;
   color: var(--ink);
   background: #131724;
@@ -386,11 +392,159 @@ kbd {
   text-align: center;
 }
 
+/*
+ * Écran de chargement, par-dessus tout. Le calcul du décor fige la page presque une seconde d'affilée : seuls
+ * `transform`, `translate`, `rotate` et `opacity` y sont animés, car le navigateur les fait avancer sans elle.
+ */
+#loading {
+  --progress: 0;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(18px, 4.5vmin, 40px);
+  padding: 16px;
+  overflow: hidden;
+  background: radial-gradient(circle, #46549a, var(--panel) 45%, var(--panel-dark));
+  text-align: center;
+  user-select: none;
+}
+
+#loading > * {
+  position: relative;
+}
+
+/* Les coutures du tapis de l'accueil. */
+#loading .rug {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 135vmin;
+  translate: -50% -50%;
+  fill: none;
+  stroke: #7382cc;
+  stroke-width: 0.7;
+  opacity: 0.28;
+}
+
+/* Toutes ses mesures suivent sa largeur. */
+.track {
+  container-type: inline-size;
+  width: min(86vw, 104vmin, 620px);
+  aspect-ratio: 620 / 170;
+}
+
+#loading .team {
+  position: absolute;
+  inset: 0 24cqw 4cqw 3cqw;
+  align-items: end;
+  justify-content: space-between;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: none;
+}
+
+#loading .team svg {
+  width: 11cqw;
+  height: auto;
+  translate: 0 100%;
+  transition: translate 420ms cubic-bezier(0.2, 1.4, 0.4, 1), opacity 120ms;
+}
+
+#loading .team .in {
+  translate: 0 8%;
+}
+
+/* Le comptoir se remplit derrière le ballon. */
+.counter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4cqw;
+  overflow: hidden;
+  border-radius: 2cqw;
+  background: var(--panel-dark);
+}
+
+.counter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--paper);
+  /* 5 : le départ du ballon. 86 : son trajet jusqu'au milieu de la poubelle. */
+  translate: calc(-95% + 86% * var(--progress));
+}
+
+/* Large comme le trajet du ballon : sa position est une part de sa propre largeur. */
+.runner {
+  position: absolute;
+  bottom: 4cqw;
+  left: 5cqw;
+  width: 86cqw;
+  translate: calc(100% * var(--progress));
+}
+
+/* Plus long qu'une étape ordinaire : le ballon avance encore quand la page est figée. */
+.counter i,
+.runner {
+  transition: translate 1100ms cubic-bezier(0.25, 0.6, 0.35, 1);
+}
+
+.runner img {
+  display: block;
+  width: 6.4cqw;
+  margin-left: -3.2cqw;
+  animation: spin 2.4s linear infinite;
+}
+
+.hop {
+  animation: hop 340ms cubic-bezier(0.2, 0.6, 0.5, 1) infinite alternate;
+}
+
+/* Devant le ballon, qui y disparaît. */
+.bin {
+  position: absolute;
+  right: 3cqw;
+  bottom: 4cqw;
+  width: 12cqw;
+}
+
+#loading p {
+  max-width: 24em;
+  font-size: clamp(19px, 3.2vmin, 24px);
+  font-weight: 600;
+  color: #d5dcf7;
+}
+
+#loading .big {
+  width: auto;
+}
+
+/* La fin : le ballon saute dans la poubelle, puis l'écran s'efface. */
+#loading.done {
+  pointer-events: none;
+  animation: leave 300ms 440ms ease-in both;
+}
+
+/* Il monte d'abord, sinon il passerait derrière la poubelle au lieu d'y tomber. */
+.done :is(.runner, .counter i) {
+  transition: translate 300ms 80ms ease-in-out;
+}
+
+.done .dunk {
+  animation: dunk 500ms both;
+}
+
+.failed :is(.hop, .runner img) {
+  animation: none;
+}
+
 /* Menu : un popup aux couleurs du tapis, posé devant les joueurs qui attendent. */
 #menu {
-  --panel: #3a4680;
-  --panel-dark: #262e59;
-  --tile: #4f5da3;
   position: fixed;
   inset: 0;
   display: grid;
@@ -400,19 +554,19 @@ kbd {
   user-select: none;
 }
 
-#menu [hidden],
+:is(#menu, #loading) [hidden],
 #menu[hidden] {
   display: none;
 }
 
-#menu :is(h1, h2, p, fieldset, legend) {
+:is(#menu, #loading) :is(h1, h2, p, fieldset, legend) {
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
 }
 
-#menu :is(h1, h2, legend, button, .tile) {
+:is(#menu, #loading) :is(h1, h2, legend, button, .tile) {
   font-family: 'Lilita One', ui-rounded, system-ui, sans-serif;
   font-weight: 400;
 }
@@ -437,11 +591,14 @@ kbd {
   text-align: center;
 }
 
-#menu h1 {
-  margin-top: 0.1em;
+:is(#menu, #loading) h1 {
   font-size: clamp(76px, 21vmin, 148px);
   line-height: 0.95;
   text-shadow: 0 0.055em 0 var(--panel-dark);
+}
+
+#menu h1 {
+  margin-top: 0.1em;
 }
 
 #menu h1 i {
@@ -465,14 +622,14 @@ kbd {
   color: #d5dcf7;
 }
 
-#menu button {
+:is(#menu, #loading) button {
   border: 0;
   color: var(--ink);
   cursor: pointer;
 }
 
 /* Bouton en relief, qui s'enfonce quand on appuie. */
-#menu .big {
+:is(#menu, #loading) .big {
   --edge: #a83f0a;
   width: 100%;
   padding: 0.5em 1em 0.55em;
@@ -558,11 +715,11 @@ kbd {
   background: var(--tile);
 }
 
-#menu button:hover {
+:is(#menu, #loading) button:hover {
   filter: brightness(1.08);
 }
 
-#menu .big:active {
+:is(#menu, #loading) .big:active {
   translate: 0 5px;
   box-shadow: 0 2px 0 var(--edge);
 }
@@ -734,13 +891,13 @@ kbd {
 
 .tile input:focus-visible + span,
 #menu input:not([type='radio']):focus-visible,
-#menu button:focus-visible {
+:is(#menu, #loading) button:focus-visible {
   outline: 4px solid #ffffff;
   outline-offset: 3px;
 }
 
 /* À l'intérieur : le bouton principal a le focus dès l'ouverture, son relief doit rester visible. */
-#menu .big:focus-visible {
+:is(#menu, #loading) .big:focus-visible {
   outline-width: 3px;
   outline-offset: -9px;
 }
@@ -883,6 +1040,24 @@ kbd {
   to { transform: translateY(-0.13em); }
 }
 
+@keyframes hop {
+  to { transform: translateY(-5cqw); }
+}
+
+@keyframes spin {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes dunk {
+  0% { transform: none; animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  45% { transform: translateY(-19cqw); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { transform: none; }
+}
+
+@keyframes leave {
+  to { opacity: 0; }
+}
+
 /* Une propriété personnalisée ne s'interpole pas : les traits sautent, comme d'un dessin au suivant. */
 @keyframes speed-lines {
   0% { --turn: 0deg; }
@@ -898,11 +1073,15 @@ kbd {
   .note.bump,
   .note.drop,
   .popup,
-  .ball {
+  .ball,
+  .hop,
+  .runner img,
+  .done .dunk {
     animation: none;
   }
 
-  .team svg {
+  .team svg,
+  #loading .team svg {
     transition: none;
   }
 }

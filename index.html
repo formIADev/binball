@@ -5,11 +5,27 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Binball</title>
+    <!-- Ici et non dans le code : l'écran de chargement s'affiche avant lui. -->
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2" />
   </head>
   <body>
     <canvas id="game" aria-label="Terrain de Binball"></canvas>
-    <div id="hud">Chargement…</div>
+    <div id="hud" hidden></div>
     <div id="menu" hidden></div>
+    <!-- Animé par `src/ui/loading.ts`, une fois le code reçu. -->
+    <div id="loading">
+      <svg class="rug" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" /><circle cx="50" cy="50" r="47" /><path d="M50.0 37.0L62.4 46.0L57.6 60.5L42.4 60.5L37.6 46.0zM50.0 37.0L50.0 24.0M62.4 46.0L74.7 42.0M57.6 60.5L65.3 71.0M42.4 60.5L34.7 71.0M37.6 46.0L25.3 42.0M39.4 4.2L38.6 16.9L50.0 24.0L61.4 16.9L60.6 4.2M90.3 25.8L78.0 28.9L74.7 42.0L85.0 50.6L96.8 45.9M85.5 80.8L78.7 70.1L65.3 71.0L60.2 83.5L68.4 93.3M31.6 93.3L39.8 83.5L34.7 71.0L21.3 70.1L14.5 80.8M3.2 45.9L15.0 50.6L25.3 42.0L22.0 28.9L9.7 25.8M61.4 16.9L78.0 28.9M85.0 50.6L78.7 70.1M60.2 83.5L39.8 83.5M21.3 70.1L15.0 50.6M22.0 28.9L38.6 16.9" /></svg>
+      <h1>Binball</h1>
+      <div class="track" role="progressbar" aria-label="Chargement du jeu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="team"></div>
+        <div class="counter"><i></i></div>
+        <div class="runner"><div class="dunk"><div class="hop"><img src="/src/assets/menu/ball.svg" alt="" /></div></div></div>
+        <svg class="bin" viewBox="0 0 60 72"><path fill="#b4d873" d="M5 10h50l-6 58a4 4 0 0 1-4 4H15a4 4 0 0 1-4-4z" /><path fill="#8fb84c" d="M42 14h12.600l-5.600 54a4 4 0 0 1-4 4h-9z" /><rect width="60" height="14" rx="5" fill="#f1f6e6" /></svg>
+      </div>
+      <p data-step role="status">On gonfle le ballon…</p>
+      <button type="button" class="big" data-retry hidden>Réessayer</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

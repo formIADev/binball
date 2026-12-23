@@ -93,26 +93,28 @@ export const HALLWAY = {
 
 /**
  * Places dans le couloir : un joueur de chaque côté, dans les passages entre les meubles, un ou deux
- * au fond et jusqu'à deux devant. Ceux de devant sont plus serrés, pour ne pas cacher les autres, et
- * jamais au milieu : de dos, ils cacheraient la poubelle.
+ * au fond et jusqu'à deux devant. Seul devant, un joueur se tient au milieu. À deux, ils sont plus serrés
+ * que ceux du fond, pour ne pas cacher les autres.
  */
 const SPOTS = {
   /** Entre la table et le meuble du fond. */
-  right: { x: 1.45, z: -0.18 },
+  right: { x: 1.15, z: -0.18 },
   backRight: { x: 0.78, z: 2.4 },
   back: { x: 0, z: 2.8 },
   backLeft: { x: -0.78, z: 2.4 },
   /** Entre le comptoir et le bloc blanc. */
-  left: { x: -1.45, z: 0.12 },
+  left: { x: -1.15, z: 0.12 },
+  front: { x: 0, z: -1.75 },
   frontLeft: { x: -0.62, z: -1.75 },
   frontRight: { x: 0.62, z: -1.75 },
 } as const satisfies Record<string, Place>;
 
 /** Dans l'ordre où on les rencontre en tournant autour de la poubelle. */
 function hallwayPlaces(count: number): Place[] {
-  const { right, backRight, back, backLeft, left, frontLeft, frontRight } = SPOTS;
+  const { right, backRight, back, backLeft, left, front, frontLeft, frontRight } = SPOTS;
   const far = count <= 4 ? [back] : [backRight, backLeft];
-  return [right, ...far, left, ...[frontLeft, frontRight].slice(0, count - 2 - far.length)];
+  const near = count <= 3 ? [] : count <= 5 ? [front] : [frontLeft, frontRight];
+  return [right, ...far, left, ...near];
 }
 
 export const HALLWAY_FIELD: Field = { places: hallwayPlaces, obstacles: Object.values(HALLWAY) };

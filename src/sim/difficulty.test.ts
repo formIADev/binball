@@ -63,3 +63,13 @@ it('à 4 dans le couloir : un joueur à droite, un au fond, un à gauche et un d
   expect(back!.z).toBeGreaterThan(2);
   expect(front!.z).toBeLessThan(-1.5);
 });
+
+it('dans le couloir, un joueur seul devant est au milieu, et deux se partagent les côtés', () => {
+  const inFront = (count: number) => HALLWAY_FIELD.places(count).filter(({ z }) => z < -1).map(({ x }) => x);
+  expect(inFront(3)).toEqual([]);
+  expect(inFront(4)).toEqual([0]);
+  expect(inFront(5)).toEqual([0]);
+  const [left, right] = inFront(6);
+  expect(left).toBeLessThan(-0.6);
+  expect(right).toBeGreaterThan(0.6);
+});

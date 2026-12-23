@@ -295,7 +295,8 @@ function block(kit: Kit, m: Materials): void {
 
 /** Boîte de biscuits ouverte, sans marque. */
 function biscuits(kit: Kit, m: Materials): void {
-  kit.box(m.satin, '#c8261f', [0.34, 0.32, 0.2], [0, 0.16, 0], 0.005);
+  // Plus basse que son bandeau : à la même hauteur, les deux dessus se mélangeraient à l'écran.
+  kit.box(m.satin, '#c8261f', [0.34, 0.3, 0.2], [0, 0.15, 0], 0.005);
   kit.box(m.satin, '#f4efe6', [0.345, 0.07, 0.205], [0, 0.285, 0], 0.005);
   kit.box(m.matte, '#f4efe6', [0.2, 0.035, 0.004], [0, 0.2, -0.102], 0.002);
   for (const [x, turn] of [[-0.05, 0.3], [0.06, -0.2]] as const) kit.box(m.matte, '#d99a4e', [0.085, 0.055, 0.008], [x, 0.1, -0.103], 0.003, [0, 0, turn]);

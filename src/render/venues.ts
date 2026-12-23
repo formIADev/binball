@@ -36,9 +36,12 @@ const PLANS: Record<Venue, VenuePlan> = {
   hallway: { build: buildReception, light: { image: hallwayImage, ...hallwayLight, furniture: { url: hallwayFurniture, ...hallwayLight.furniture } }, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green, field: HALLWAY_FIELD, view: HALLWAY_VIEW, foreshortening: 0.18 },
 };
 
+/** Étapes d'un premier affichage, toutes assez longues pour figer la page. */
+export type VenueStep = 'decor' | 'reflections' | 'shaders';
+
 export interface Venues {
-  /** Change de décor. Le premier affichage d'un lieu le construit, ce qui prend un moment. */
-  show(venue: Venue): Promise<VenuePlan>;
+  /** Change de décor. Le premier affichage d'un lieu le construit, ce qui prend un moment. `step` est attendu avant chaque étape. */
+  show(venue: Venue, step?: (name: VenueStep) => Promise<void>): Promise<VenuePlan>;
 }
 
 export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venues {
@@ -47,7 +50,8 @@ export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venu
   const built = new Map<Venue, { meshes: AbstractMesh[]; reflections: BaseTexture | null }>();
 
   return {
-    async show(venue) {
+    async show(venue, step) {
+      await step?.('decor');
       const plan = PLANS[venue];
       const { build, light, atmosphere, bin: look } = plan;
       for (const { meshes } of built.values()) for (const mesh of meshes) mesh.setEnabled(false);
@@ -67,8 +71,10 @@ export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venu
         }
       }
       for (const mesh of place.meshes) mesh.setEnabled(true);
+      await step?.('reflections');
       place.reflections ??= await photograph(stage, place.meshes);
       scene.environmentTexture = place.reflections;
+      await step?.('shaders');
       await scene.whenReadyAsync();
       return plan;
     },
