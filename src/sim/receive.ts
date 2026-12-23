@@ -72,8 +72,10 @@ export interface ReceptionPlan {
   strain: number;
 }
 
+const SPECIAL_TOUCHES: ReadonlySet<string> = new Set<SpecialTouch>(['head', 'knee', 'heel', 'kiss', 'scorpion']);
+
 /** Vrai même pour un geste retiré de `SPECIALS.touches` : une tête reprise en retard peut se finir du genou. */
-export const isSpecial = (touch: string): touch is SpecialTouch => touch === 'head' || touch === 'knee' || touch === 'heel';
+export const isSpecial = (touch: string): touch is SpecialTouch => SPECIAL_TOUCHES.has(touch);
 
 /** Où envoyer le ballon pour qu'un joueur placé en `spot` le reçoive avec ce geste. */
 export function aimFor(touch: Touch, spot: Vec3): Vec3 {
@@ -105,10 +107,22 @@ export function planReception(player: Player, ball: Ball, aim: Vec3, hurry: numb
   return thigh.strain < stretch.strain ? thigh : stretch;
 }
 
-/** Ce que donnerait la réception avec ce geste, en simulant la course du receveur. */
-export function planTouch(touch: Touch, player: Player, ball: Ball, aim: Vec3, hurry: number, obstacles: readonly Obstacle[]): ReceptionPlan {
+/** Temps que met le receveur à comprendre où tombe le ballon qui vient d'être frappé. */
+function readingTicks(ball: Ball, hurry: number): number {
   const readShare = PLAY.readShare + (PLAY.sprint.readShare - PLAY.readShare) * hurry;
-  const readTicks = Math.round(readShare * ticksToHeight(ball, PLAY.kickHeight));
+  return Math.round(readShare * ticksToHeight(ball, PLAY.kickHeight));
+}
+
+/** Ce que donnerait la réception avec ce geste, en simulant la course du receveur. */
+export function planTouch(
+  touch: Touch,
+  player: Player,
+  ball: Ball,
+  aim: Vec3,
+  hurry: number,
+  obstacles: readonly Obstacle[],
+  readTicks: number = readingTicks(ball, hurry),
+): ReceptionPlan {
   const contactTicks = ticksToHeight(ball, TOUCHES[touch].height);
   const contactPoint = positionAfter(ball, contactTicks);
   const stance = stanceFor(player, touch, contactPoint, aim);

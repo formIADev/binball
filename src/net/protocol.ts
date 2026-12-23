@@ -1,11 +1,11 @@
 import { DIFFICULTIES, MAX_PLAYERS, SPEEDS, VENUES, type GameSettings } from '../game/settings';
-import type { Ball, Command, GameEvent, GameState, PassStyle, Player, Quality, Reception, Serve, Strike, SuperShot, Touch, Vec3 } from '../sim/types';
+import type { Ball, Command, GameEvent, GameState, PassStyle, Player, Quality, Reception, Serve, Strike, SuperShot, Touch, Trick, Vec3 } from '../sim/types';
 
 /**
  * À augmenter dès qu'un message ou une règle de `src/sim/` change : l'invité prévoit la suite avec sa propre
  * simulation, qui doit être celle du créateur. `hello` et `refused` gardent toujours la même forme.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Réglages communs. Le nombre de joueurs dépend de qui arrive. */
 export type OnlineSettings = Omit<GameSettings, 'players'>;
@@ -115,7 +115,8 @@ const seat = integer(0, MAX_PLAYERS - 1);
 const share = number(0, 1);
 const style = oneOf<PassStyle>('normal', 'lob', 'direct');
 const quality = oneOf<Quality>('perfect', 'good', 'poor');
-const touch = oneOf<Touch>('foot', 'stretch', 'thigh', 'head', 'knee', 'heel');
+const touch = oneOf<Touch>('foot', 'stretch', 'thigh', 'head', 'knee', 'heel', 'kiss', 'scorpion');
+const trick = oneOf<Trick>('knee', 'kiss', 'scorpion');
 const difficulty = oneOf(...DIFFICULTIES.map(({ value }) => value));
 /** Nettoyé des deux côtés : personne n'est tenu d'envoyer un pseudo correct. */
 const name: Read<string> = (raw) => cleanName(text(200)(raw));
@@ -128,12 +129,15 @@ const order = tagged<'kind', Order>('kind', {
   super: object({ target: seat, ...seen }),
   roll: nothing,
   lift: nothing,
+  prepare: object({ trick: nullable(trick) }),
 });
 const strike = tagged<'kind', Strike>('kind', {
   pass: object({ playerId: seat, target: seat, style, power: share, ...seen }),
   shot: object({ playerId: seat, ...seen }),
   super: object({ playerId: seat, target: seat, ...seen }),
 });
+
+const reception = object<Reception>({ touch, stance: vector, readTick: tick, hurry: share });
 
 const state = object<SharedState>({
   difficulty,
@@ -150,7 +154,8 @@ const state = object<SharedState>({
     startTick: tick,
     contactTick: tick,
     contactPoint: vector,
-    reception: nullable(object<Reception>({ touch, stance: vector, readTick: tick, hurry: share })),
+    reception: nullable(reception),
+    trick: nullable(object<NonNullable<NonNullable<GameState['flight']>['trick']>>({ kind: trick, usual: reception })),
     points: count,
   })),
   serve: nullable(object<Serve>({ rollTick: tick, liftTick: nullable(tick) })),
@@ -167,6 +172,7 @@ const state = object<SharedState>({
   buffered: nullable(object<NonNullable<GameState['buffered']>>({ command: strike, quality })),
   attemptUsed: flag,
   bounceUsed: flag,
+  streak: nullable(object<NonNullable<GameState['streak']>>({ trick, count })),
   pot: count,
   multiplier: count,
   score: count,
@@ -195,6 +201,7 @@ const event = tagged<'type', GameEvent>('type', {
     power: nullable(share),
     quality,
     touch,
+    bonus: number(1, 10),
   }),
   superCharge: object({ playerId: seat, target: seat, touch }),
   superStrike: object({ playerId: seat, target: seat }),

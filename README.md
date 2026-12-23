@@ -53,6 +53,7 @@ En solo, tu contrôles tous les joueurs à tour de rôle : dès qu'une passe par
 | Passe normale | Espace | Clic gauche |
 | Passe en cloche | ↑ (ou Z) maintenu + Espace | Z maintenu + clic gauche |
 | Passe directe | ↓ (ou S) maintenu + Espace | S maintenu + clic gauche |
+| Coup spécial | E maintenu pendant la passe | E maintenu pendant la passe |
 | Tir dans la poubelle | Entrée | Clic droit |
 | Super-tir sur le joueur visé | F | F, en pointant le joueur |
 
@@ -81,6 +82,19 @@ En solo, tu contrôles tous les joueurs à tour de rôle : dès qu'une passe par
   - Ni les points, ni la précision, ni le risque de perdre le ballon ne changent.
   - Sans frappe au contact, le ballon s'amortit sur le joueur et retombe devant lui : il est encore jouable, en « limite ».
   - La tête demande un ballon assez haut : une cloche, ou une passe normale bien dosée.
+- Tu peux aussi demander un coup spécial : maintiens E, et le type de passe choisit le coup.
+
+  | Coup | Touches | Passe | Gain | Anneau |
+  |---|---|---|---|---|
+  | Genou | E | Normale | × 1,5 | × 0,85 |
+  | Bijou, un bisou au ballon | E + ↑ | En cloche | × 2 | × 0,75 |
+  | Scorpion, le talon derrière le dos | E + ↓ | Directe | × 3 | × 0,6 |
+
+  - Appuie sur E dès que le ballon arrive : le joueur se place, et l'anneau se déplace à la hauteur du geste. Il est plus exigeant : ses tolérances sont multipliées par la dernière colonne.
+  - Ballon trop tendu, trop loin, ou E appuyé trop tard : le joueur fait une passe normale, sans bonus. L'aide en bas de l'écran allume le coup quand il est prêt. Une bijou est impossible sur une passe directe.
+  - Refait d'affilée, un coup perd à chaque fois la moitié de son supplément : le scorpion rapporte × 3, puis × 2, puis × 1,5. Un autre coup ou une passe ordinaire remet le compte à zéro.
+  - À l'engagement, le geste se fait mais ne rapporte rien de plus. Sur un ballon libre, il est impossible.
+  - Un genou tenté au hasard, sans E, ne donne pas de bonus.
 - Bien dosée, une passe parfaite reste pratiquement toujours jouable. Trop courte, trop forte ou mal frappée, elle peut tomber hors de portée.
 - Une passe compte quand le receveur frappe à son tour : elle remplit la cagnotte et ajoute 1 au multiplicateur.
 
@@ -128,7 +142,7 @@ Tout le monde doit ouvrir la même version du jeu :
 - `src/sim/config.ts` : tous les réglages de gameplay.
 - `src/sim/field.ts` : le terrain de chaque lieu, c'est-à-dire les places des joueurs autour de la poubelle, et les meubles et les murs. Ils arrêtent les joueurs, et un ballon manqué ou perdu rebondit dessus. Le décor place ses meubles d'après ce fichier : déplace-les là. Une passe ne tombe jamais là où un meuble empêche le receveur de se tenir.
 - `src/sim/roster.ts` : arrivées et départs en cours de partie. `players` a une case par place, vide s'il n'y a personne ; `active` désigne toujours un joueur présent.
-- `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`.
+- `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`. Ceux que le joueur demande avec E y sont préparés par `prepareTrick`, et réglés par `TRICKS` et `TRICK`.
 - `src/sim/math.ts` : petits calculs partagés avec l'affichage (distance au sol, bornes, adoucissement).
 - `src/sim/chase.ts` : le ballon libre, après un tir manqué, une passe complètement ratée ou un rebond. Son trajet est prévu avec la physique de la partie, puis le joueur le plus proche choisit où le reprendre. Réglé par `CHASE` dans `config.ts`, et les passes ratées par `FLUB`.
 - `src/sim/superShot.ts` : le super-tir, de l'élan à l'impact. Vitesse, élan et part d'esquives sont réglés par `SUPER` dans `config.ts`.

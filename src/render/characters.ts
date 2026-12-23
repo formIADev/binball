@@ -51,6 +51,7 @@ const STYLIZED_BUILD: Build = {
   ankle: { back: 0.185, below: 0.11 },
   thigh: { side: 0.1, front: 0.45, thickness: 0.075 },
   brow: { front: 0.2, up: 0.23 },
+  lips: { front: 0.2, up: 0.06 },
   knee: 0.07,
   heel: 0.02,
   idleSeconds: 1.7,
@@ -62,6 +63,7 @@ const WOMAN_BUILD: Build = {
   ankle: { back: 0.23, below: 0.15 },
   thigh: { side: 0.1, front: 0.33, thickness: 0.07 },
   brow: { front: 0.2, up: 0.2 },
+  lips: { front: 0.2, up: 0.06 },
   knee: 0.045,
   heel: 0.08,
   idleSeconds: 14.9,
@@ -73,6 +75,7 @@ const MAN_BUILD: Build = {
   ankle: { back: 0.265, below: 0.15 },
   thigh: { side: 0.1, front: 0.31, thickness: 0.085 },
   brow: { front: 0.2, up: 0.215 },
+  lips: { front: 0.2, up: 0.06 },
   knee: 0.055,
   heel: 0.1,
   idleSeconds: 11.6,
@@ -100,6 +103,8 @@ const MAX_DRAG = 0.35;
 const STEP_HEIGHT = 0.06;
 /** Durée du retour à la posture normale. */
 const RELEASE_SECONDS = 0.45 / GAME_SPEED;
+/** Durée minimale pour entrer dans un geste spécial. */
+const CATCH_UP_SECONDS = 0.12 / GAME_SPEED;
 /** Plus court après avoir levé le ballon, qui monte juste devant le genou. */
 const SERVE_RELEASE_SECONDS = 0.16 / GAME_SPEED;
 /** Ce que fait la jambe droite : jouer un ballon en l'air, ou engager un ballon au sol. */
@@ -187,6 +192,7 @@ export interface CharactersView {
 interface Rig extends Motion {
   root: TransformNode;
   build: Build;
+  bow(lean: number): void;
   /** Le modèle dans `root`, décalé pendant la frappe. */
   body: TransformNode;
   poser: Poser;
@@ -307,24 +313,23 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
         const weight = touch === 'foot' ? engaged * rig.kick.weight : engaged;
         let lean = 0;
         let look = 0;
+        let nod: number | undefined;
         if (isSpecial(touch)) {
           rig.plant = null;
-          if (engaged > 0) ({ lean, look } = poseSpecial(rig, touch, rig.reach.ball, rig.reach));
+          if (engaged > 0) ({ lean, look, nod } = poseSpecial(rig, touch, rig.reach.ball, rig.reach));
         } else {
           if (weight > 0.01) reachBall(rig, spot, weight);
           else rig.plant = null;
           lean = LEAN[touch] * weight;
         }
-        let nod = -lean;
+        nod ??= -lean;
         const superPose = poseSuper(rig, state, id, spot);
         if (superPose) {
           lean += (superPose.lean - lean) * superPose.weight;
           nod += (superPose.nod - nod) * superPose.weight;
         }
         poser.settle();
-        for (const { node, bend, head } of rig.spine) {
-          node.addRotation(bend * (dismay + (head ? nod : lean)), head ? look / 2 : 0, 0);
-        }
+        bend(rig.spine, dismay + lean, dismay + nod, look);
         // Après le buste, qui emporte les épaules.
         if (superPose) for (const side of ['L', 'R'] as const) poser.pointArm(side, superPose.arms[side], superPose.weight);
         // En dernier : cheveux et vêtements suivent le corps, avec un temps de retard.
@@ -332,6 +337,11 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
       });
     },
   };
+}
+
+/** Incline le buste et la tête, à appliquer sur la pose en cours. */
+function bend(spine: Rig['spine'], lean: number, nod: number, look = 0): void {
+  for (const { node, bend, head } of spine) node.addRotation(bend * (head ? nod : lean), head ? look / 2 : 0, 0);
 }
 
 /** Place le joueur face à la poubelle et renvoie sa vitesse, vers sa droite et vers l'avant. */
@@ -372,13 +382,17 @@ function updateReach(rig: Rig, state: GameState, id: number, seconds: number): v
     return;
   }
   const serve = servePose(state, id);
-  const progress = serve?.progress ?? reachProgress(state, id);
+  let progress = serve?.progress ?? reachProgress(state, id);
   if (serve) {
     reach.touch = 'serve';
     reach.ball = { ...state.ball.p };
     reach.under = serve.under;
   } else if (progress > 0) {
-    reach.touch = state.flight?.reception?.touch ?? 'foot';
+    const touch = state.flight?.reception?.touch ?? 'foot';
+    // Un coup spécial demandé au dernier moment s'enchaîne vite, mais sans apparaître d'un coup.
+    if (touch !== reach.touch) reach.progress = 0;
+    if (isSpecial(touch)) progress = Math.min(progress, reach.progress + seconds / CATCH_UP_SECONDS);
+    reach.touch = touch;
     reach.ball = state.flight?.contactPoint ?? state.ball.p;
     // Dos au jeu, il reste en position : son talon suit le ballon qui retombe.
     if (reach.touch === 'heel' && state.tick > state.flight!.contactTick) reach.ball = { ...state.ball.p };
@@ -535,6 +549,7 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, shared: Animati
     poser,
     springs,
     spine,
+    bow: (lean) => bend(spine, lean, -lean),
     ...atRest(),
   };
 }

@@ -106,6 +106,21 @@ export const SYNTHS = {
     return (t) => decay(t, 0.045) * sweep(t, 150, 90, 0.03) + 2.2 * decay(t, 0.02) * cloth(noise(), 900);
   }),
 
+  /** Les lèvres aspirent un peu d'air, puis se décollent d'un coup. */
+  kiss: brief(0.3, (rate, noise) => {
+    const suction = createBandpass(rate, 5);
+    const smack = createBandpass(rate, 1.2);
+    return (t) => {
+      const input = noise();
+      const pop = t - 0.11;
+      return (
+        1.6 * swell(t / 0.12) * suction(input, 1400 + 9000 * t) +
+        (pop < 0 ? 0 : 0.9 * decay(pop, 0.022) * sweep(pop, 700, 1500, 0.02)) +
+        3 * decay(pop, 0.012) * smack(input, 2600)
+      );
+    };
+  }),
+
   bounce: brief(0.3, (rate, noise) => {
     const floor = createLowpass(rate);
     return (t) =>

@@ -1,5 +1,6 @@
 import { DT, GAME_SPEED, SERVICE, TIMING } from '../sim/config';
 import { clamp } from '../sim/math';
+import { isSpecial } from '../sim/receive';
 import type { GameState, Touch } from '../sim/types';
 
 /** Avancement de l'animation de frappe, de 0 à 1 : jambe armée, puis pied sur le ballon. */
@@ -30,6 +31,8 @@ const REACH_SECONDS: Record<Touch, number> = {
   knee: 0.44 / GAME_SPEED,
   // Il doit d'abord se retourner.
   heel: 0.6 / GAME_SPEED,
+  kiss: 0.44 / GAME_SPEED,
+  scorpion: 0.5 / GAME_SPEED,
 };
 
 /** À quel point le joueur est engagé vers le ballon, de 0 à 1 au contact. */
@@ -37,8 +40,8 @@ export function reachProgress(state: GameState, id: number): number {
   if (id !== state.active) return 0;
   if (state.phase !== 'rally' || !state.flight) return 0;
   const touch = state.flight.reception?.touch ?? 'foot';
-  // Il a sauté : le ballon manqué, il retombe au lieu de rester en l'air.
-  if ((touch === 'head' || touch === 'knee') && state.tick > state.flight.contactTick) return 0;
+  // Le ballon manqué, il retombe ou se redresse au lieu de rester figé. Le talon, lui, suit le ballon.
+  if (isSpecial(touch) && touch !== 'heel' && state.tick > state.flight.contactTick) return 0;
   const left = Math.max(0, (state.flight.contactTick - state.tick) * DT);
   return Math.max(0, 1 - left / REACH_SECONDS[touch]);
 }

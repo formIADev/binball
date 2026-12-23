@@ -24,8 +24,17 @@ export type Touch = 'foot' | 'stretch' | 'thigh' | SpecialTouch;
  * - `head` : de la tête, en sautant
  * - `knee` : du genou, levé haut devant lui
  * - `heel` : du talon, dos à la poubelle
+ *
+ * `kiss` et `scorpion` ne se font que sur demande, voir `Trick`.
  */
-export type SpecialTouch = 'head' | 'knee' | 'heel';
+export type SpecialTouch = 'head' | 'knee' | 'heel' | 'kiss' | 'scorpion';
+/**
+ * Coups spéciaux demandés par le joueur, plus difficiles et mieux payés :
+ * - `knee`     : le même genou que celui tenté au hasard
+ * - `kiss`     : la « bijou », un bisou au ballon
+ * - `scorpion` : le joueur plonge en avant, et sa jambe rattrape le ballon derrière lui
+ */
+export type Trick = Extract<SpecialTouch, 'knee' | 'kiss' | 'scorpion'>;
 
 /**
  * - `service` : le ballon est au sol, devant le joueur actif, qui doit le ramener puis le lever
@@ -49,7 +58,9 @@ export type Command =
   | ({ playerId: number; kind: 'super'; target: number } & Seen)
   /** L'engagement : ramener le ballon sous la semelle, puis le lever du bout du pied. */
   | { playerId: number; kind: 'roll' }
-  | { playerId: number; kind: 'lift' };
+  | { playerId: number; kind: 'lift' }
+  /** Se prépare à jouer le ballon qui arrive avec un coup spécial, ou y renonce si `trick` est null. */
+  | { playerId: number; kind: 'prepare'; trick: Trick | null };
 
 /** Commande qui frappe le ballon en l'air. */
 export type Strike = Extract<Command, { kind: KickKind | 'super' }>;
@@ -104,6 +115,8 @@ export interface Flight {
   contactPoint: Vec3;
   /** Null pour un tir. */
   reception: Reception | null;
+  /** Coup spécial demandé et possible, et `usual`, la réception prévue sans lui. */
+  trick: { kind: Trick; usual: Reception } | null;
   /** Points ajoutés à la cagnotte si le receveur frappe à son tour. */
   points: number;
 }
@@ -150,6 +163,8 @@ export interface GameState {
   attemptUsed: boolean;
   /** Le ballon a déjà rebondi une fois au sol pendant cette série : la prochaine fois, il sera perdu. */
   bounceUsed: boolean;
+  /** Dernière passe de la série, si c'était un coup spécial, et combien de fois d'affilée il a été fait. */
+  streak: { trick: Trick; count: number } | null;
   pot: number;
   multiplier: number;
   score: number;
@@ -171,6 +186,8 @@ export type GameEvent =
       power: number | null;
       quality: Quality;
       touch: Touch;
+      /** Ce qui multiplie le gain de la passe grâce à un coup spécial demandé. 1 sinon. */
+      bonus: number;
     }
   /** Le joueur se lève le ballon avec ce geste, et prend son élan pour un super-tir. */
   | { type: 'superCharge'; playerId: number; target: number; touch: Touch }

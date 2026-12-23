@@ -1,5 +1,5 @@
 import { passLack } from '../sim/ballistics';
-import { PASS_POWER, PASSES } from '../sim/config';
+import { PASS_POWER, PASSES, TRICKS } from '../sim/config';
 import { isAlone } from '../sim/roster';
 import type { GameEvent, GameState, PassStyle, Quality, Touch } from '../sim/types';
 import { createShareBox } from './share';
@@ -43,7 +43,11 @@ const TOUCH_LABELS: Record<Touch, string> = {
   head: ' · de la tête',
   knee: ' · du genou',
   heel: ' · talonnade',
+  kiss: ' · bijou 💋',
+  scorpion: ' · scorpion 🦂',
 };
+
+const times = (factor: number) => `× ${factor.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`;
 
 export function createHud(root: HTMLElement): Hud {
   root.innerHTML = `
@@ -68,6 +72,9 @@ export function createHud(root: HTMLElement): Hud {
         <li data-pass="normal"><kbd>Espace</kbd> ou clic gauche : passe (+${PASSES.normal.points}), maintenir pour doser</li>
         <li data-pass="lob"><kbd>↑</kbd> maintenu : en cloche (+${PASSES.lob.points})</li>
         <li data-pass="direct"><kbd>↓</kbd> maintenu : directe (+${PASSES.direct.points})</li>
+        <li data-trick="knee"><kbd>E</kbd> maintenu : du genou (${times(TRICKS.knee.bonus)})</li>
+        <li data-trick="kiss"><kbd>E</kbd><kbd>↑</kbd> maintenus : bijou 💋 (${times(TRICKS.kiss.bonus)})</li>
+        <li data-trick="scorpion"><kbd>E</kbd><kbd>↓</kbd> maintenus : scorpion 🦂 (${times(TRICKS.scorpion.bonus)})</li>
         <li><kbd>Entrée</kbd> ou clic droit : tir</li>
         <li><kbd>F</kbd> : super-tir sur le joueur visé</li>
         <li><kbd>M</kbd> : son</li>
@@ -94,6 +101,7 @@ export function createHud(root: HTMLElement): Hud {
   const gaugeBox = find('gauge');
   const level = find('level');
   const passes = root.querySelectorAll<HTMLElement>('[data-pass]');
+  const tricks = root.querySelectorAll<HTMLElement>('[data-trick]');
   const shareBox = createShareBox();
   root.querySelector('.scores')!.after(shareBox.element);
 
@@ -139,6 +147,9 @@ export function createHud(root: HTMLElement): Hud {
       const serving = state.phase === 'service';
       // Au service, ces touches engagent au lieu de choisir la passe.
       for (const item of passes) item.classList.toggle('on', !serving && item.dataset.pass === style);
+      // Allumé seulement si le ballon s'y prête : sinon, la passe sera normale.
+      const trick = me === null || me === state.active ? state.flight?.trick?.kind : null;
+      for (const item of tricks) item.classList.toggle('on', item.dataset.trick === trick);
       write(score, String(state.score));
       write(best, String(bestScore));
       write(pot, String(state.pot));
@@ -170,7 +181,7 @@ export function createHud(root: HTMLElement): Hud {
           loose = false;
           // S'entraîner au tir n'apprend pas à doser une passe.
           if (isMe(event.playerId) && event.kind === 'pass') knowsTiming = true;
-          say(QUALITY_LABELS[event.quality] + TOUCH_LABELS[event.touch], event.quality, nameOf(event.playerId));
+          say(QUALITY_LABELS[event.quality] + TOUCH_LABELS[event.touch] + (event.bonus > 1 ? ` ${times(event.bonus)}` : ''), event.quality, nameOf(event.playerId));
           break;
         case 'superCharge':
           dropReason = 'série perdue';
