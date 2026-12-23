@@ -1,6 +1,8 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import type { Light } from '@babylonjs/core/Lights/light';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
@@ -8,13 +10,15 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
 import { linear } from './palette';
-import { ATMOSPHERE, REALISTIC } from './realism';
+import { REALISTIC, type Atmosphere, type Glow } from './realism';
 
 export interface Stage {
   engine: Engine;
   scene: Scene;
   /** Ajoute un personnage ou un objet de jeu : ombre portée, et lampes qui le détachent du décor. */
   cast(mesh: AbstractMesh): void;
+  /** Règle toutes les lampes sur l'ambiance d'un lieu. */
+  illuminate(atmosphere: Atmosphere): void;
   shadows: ShadowGenerator;
 }
 
@@ -31,15 +35,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   scene.detachControl();
 
   const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
-  ambient.intensity = ATMOSPHERE.ambient.intensity;
-  ambient.diffuse = linear(ATMOSPHERE.ambient.color);
-  ambient.groundColor = linear(ATMOSPHERE.ambient.ground);
 
   // Presque à la verticale : l'ombre du ballon indique sa position au sol.
   const ceiling = new DirectionalLight('ceiling', new Vector3(-0.12, -1, 0.14), scene);
   ceiling.position = new Vector3(0, 8, 0);
-  ceiling.intensity = ATMOSPHERE.ceiling.intensity;
-  ceiling.diffuse = linear(ATMOSPHERE.ceiling.color);
 
   const shadows = new ShadowGenerator(2048, ceiling);
   if (REALISTIC) {
@@ -53,19 +52,34 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   // Réservées aux joueurs et aux objets de jeu.
   const front = new DirectionalLight('front', new Vector3(0.45, -0.5, 1), scene);
-  front.intensity = ATMOSPHERE.front.intensity;
-  front.diffuse = linear(ATMOSPHERE.front.color);
   const back = new DirectionalLight('back', new Vector3(-0.5, -0.35, -1), scene);
-  back.intensity = ATMOSPHERE.back.intensity;
-  back.diffuse = linear(ATMOSPHERE.back.color);
   // Une liste vide éclairerait tout : les deux restent éteintes jusqu'au premier objet.
   front.setEnabled(false);
   back.setEnabled(false);
+  // Peu nombreuses : chacune coûte à chaque pixel.
+  const lamps = [0, 1, 2].map(() => new PointLight('lamp', Vector3.Zero(), scene));
 
   return {
     engine,
     scene,
     shadows,
+    illuminate(atmosphere) {
+      const tune = (light: Light, { color, intensity }: Glow) => {
+        light.diffuse = linear(color);
+        light.intensity = intensity;
+      };
+      tune(ambient, atmosphere.ambient);
+      ambient.groundColor = linear(atmosphere.ambient.ground);
+      tune(ceiling, atmosphere.ceiling);
+      tune(front, atmosphere.front);
+      tune(back, atmosphere.back);
+      atmosphere.lamps.forEach((plan, i) => {
+        const lamp = lamps[i]!;
+        tune(lamp, plan);
+        lamp.range = plan.range;
+        lamp.position.set(...plan.position);
+      });
+    },
     cast(mesh) {
       shadows.addShadowCaster(mesh, false);
       mesh.receiveShadows = true;

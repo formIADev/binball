@@ -1,4 +1,3 @@
-import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder';
@@ -9,8 +8,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import wallArm from '../assets/textures/wall-arm.webp';
 import wallColor from '../assets/textures/wall-color.webp';
 import wallNormal from '../assets/textures/wall-normal.webp';
-import { light, linear, surface } from './palette';
-import { ATMOSPHERE, REALISTIC, type Glow } from './realism';
+import { light, surface } from './palette';
+import { REALISTIC } from './realism';
 import type { Kit, Triple } from './shapes';
 import { dice, dressWithPhotos, painted, posters, relief, screens, speckle, tactics, tile, woodGrain } from './textures';
 
@@ -19,7 +18,7 @@ const WALL_METERS = 3;
 
 export type Materials = ReturnType<typeof createMaterials>;
 
-/** Les matières du bureau. La teinte est donnée objet par objet, sauf pour les lumières et les images. */
+/** Les matières du mobilier, communes à tous les lieux. La teinte est donnée objet par objet, sauf pour les lumières et les images. */
 export function createMaterials(scene: Scene) {
   const plain = (name: string, roughness: number, metallic = 0) => {
     const material = surface(scene, '#ffffff', { roughness, metallic });
@@ -69,13 +68,6 @@ export function createMaterials(scene: Scene) {
     shade: light(scene, '#ffa765', 1.5),
     neon: light(scene, '#ff5a7d', 3.6),
   };
-}
-
-function lamp(kit: Kit, { color, intensity }: Glow, range: number, position: Triple): void {
-  const point = new PointLight('lamp', new Vector3(...position), kit.scene);
-  point.diffuse = linear(color);
-  point.intensity = intensity;
-  point.range = range;
 }
 
 function book(kit: Kit, m: Materials, hex: string, [w, h, d]: Triple, position: Triple, rotation?: Triple): void {
@@ -341,11 +333,4 @@ export function neonSign(kit: Kit, m: Materials): void {
   kit.tube(m.neon, '#ffffff', [[0.11, 0.09, 0], [0.51, 0.09, 0]], r);
   kit.tube(m.neon, '#ffffff', curve(24, (t) => [-0.42 + 0.7 * t, -0.02 + 1.55 * t * (1 - t) + 0.1 * t, 0]), r);
   kit.tube(m.neon, '#ffffff', curve(28, (t) => [-0.5 + 0.1 * Math.cos(2 * Math.PI * t), -0.12 + 0.1 * Math.sin(2 * Math.PI * t), 0]), r);
-}
-
-/** Les sources qui éclairent vraiment la pièce. Peu nombreuses : chacune coûte à chaque pixel. */
-export function roomLamps(kit: Kit): void {
-  lamp(kit, ATMOSPHERE.floorLamp, 7, [4.75, 1.75, 4.2]);
-  lamp(kit, ATMOSPHERE.globes, 6, [-2.6, 2.45, 3.9]);
-  lamp(kit, ATMOSPHERE.neon, 4, [3.95, 2.5, 4.5]);
 }

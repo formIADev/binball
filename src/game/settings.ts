@@ -10,8 +10,8 @@ export interface Choice<Value> {
 export const PLAYER_COUNTS = [3, 4, 5, 6, 7] as const;
 export const MAX_PLAYERS = Math.max(...PLAYER_COUNTS);
 
-/** Lieux proposés. Le décor du bureau est construit au chargement, dans `main.ts` : en ajouter un demandera de choisir lequel construire. */
-export const VENUES = [{ value: 'office', label: 'Le bureau' }] as const satisfies readonly Choice<string>[];
+/** Lieux proposés. Leur décor est décrit dans `render/venues.ts`, leur photo dans `ui/menu.ts`. */
+export const VENUES = [{ value: 'office', label: 'Le bureau' }, { value: 'reception', label: 'L’accueil' }] as const satisfies readonly Choice<string>[];
 export type Venue = (typeof VENUES)[number]['value'];
 
 /**

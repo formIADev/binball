@@ -1,10 +1,11 @@
 import officePhoto from '../assets/menu/office.webp';
+import receptionPhoto from '../assets/menu/reception.webp';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
 import { SHIRTS } from '../render/palette';
 
 export interface MenuActions {
-  /** Lance une nouvelle partie. Celle en cours est abandonnée. */
-  start(settings: GameSettings): void;
+  /** Lance une nouvelle partie, une fois le lieu prêt. Celle en cours est abandonnée. */
+  start(settings: GameSettings): Promise<void>;
   pause(): void;
   resume(): void;
 }
@@ -17,14 +18,13 @@ function choices<Value extends string | number>(
   legend: string,
   options: readonly Choice<Value>[],
   face: (option: Choice<Value>) => string = ({ label }) => label,
-  more = '',
 ): string {
   const tiles = options.map((option) => `
     <label class="tile"><input type="radio" name="${name}" value="${option.value}"${option.value === DEFAULT_SETTINGS[name] ? ' checked' : ''}><span>${face(option)}</span></label>`);
-  return `<fieldset class="${name}"><legend>${legend}</legend><div class="tiles">${tiles.join('')}${more}</div></fieldset>`;
+  return `<fieldset class="${name}"><legend>${legend}</legend><div class="tiles">${tiles.join('')}</div></fieldset>`;
 }
 
-const VENUE_PHOTOS: Record<Venue, string> = { office: officePhoto };
+const VENUE_PHOTOS: Record<Venue, string> = { office: officePhoto, reception: receptionPhoto };
 
 /** Un collègue vu de face, à la couleur de sa chemise. */
 const mate = (shirt: string) => `
@@ -49,8 +49,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
       <header><button type="button" class="back" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button><h2>Nouvelle partie</h2></header>
       <div class="settings">
         ${choices('players', 'Combien de joueurs ?', PLAYER_COUNTS.map((count) => ({ value: count, label: String(count) })))}
-        ${choices('venue', 'Où ça ?', VENUES, ({ value, label }) => `<img src="${VENUE_PHOTOS[value]}" alt="">${label}`,
-          '<p class="soon">D’autres lieux<br>bientôt</p>')}
+        ${choices('venue', 'Où ça ?', VENUES, ({ value, label }) => `<img src="${VENUE_PHOTOS[value]}" alt="">${label}`)}
         ${choices('speed', 'À quelle vitesse ?', SPEEDS, ({ value, label }) => chevrons(1 + SPEEDS.findIndex((speed) => speed.value === value)) + label)}
       </div>
       <button type="submit" class="big">Jouer</button>
@@ -59,6 +58,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
   const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const form = find<HTMLFormElement>('form');
   const resumeButton = find('[data-resume]');
+  const playButton = find('[type=submit]');
   const newButton = find('[data-new]');
   const tagline = find('[data-tagline]');
 
@@ -77,6 +77,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
 
   /** Une partie est en cours, éventuellement en pause. */
   let started = false;
+  let loading = false;
 
   function show(screen: Screen): void {
     root.hidden = false;
@@ -85,7 +86,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
     newButton.classList.toggle('quiet', started);
     tagline.textContent = started ? 'Partie en pause' : 'Le foot de bureau';
     // Tout se joue au clavier : la touche Entrée doit suffire.
-    if (screen === 'setup') find('[type=submit]').focus();
+    if (screen === 'setup') playButton.focus();
     else (started ? resumeButton : newButton).focus();
   }
 
@@ -102,21 +103,32 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
 
   newButton.addEventListener('click', () => show('setup'));
   resumeButton.addEventListener('click', resume);
-  find('[data-back]').addEventListener('click', () => show('home'));
-  form.addEventListener('submit', (event) => {
+  find('[data-back]').addEventListener('click', () => {
+    if (!loading) show('home');
+  });
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (loading) return;
     const chosen = new FormData(form);
-    started = true;
-    close();
-    actions.start({
+    // Le premier passage dans un lieu demande de le construire.
+    loading = true;
+    playButton.textContent = 'Chargement…';
+    // Deux images : le temps que le texte s'affiche avant le calcul du décor.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await actions.start({
       players: Number(chosen.get('players')),
       venue: VENUES.find(({ value }) => value === chosen.get('venue'))!.value,
       speed: Number(chosen.get('speed')),
+    }).finally(() => {
+      loading = false;
+      playButton.textContent = 'Jouer';
     });
+    started = true;
+    close();
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Escape' || event.repeat) return;
+    if (event.code !== 'Escape' || event.repeat || loading) return;
     if (root.hidden) {
       actions.pause();
       show('home');

@@ -8,10 +8,10 @@ import { buildCharacters } from './render/characters';
 import { createEffects } from './render/effects';
 import { buildFire } from './render/fire';
 import { buildMarkers, strikePoint } from './render/markers';
-import { buildRoom } from './render/room';
 import { createStage } from './render/scene';
 import { shotTimeScale } from './render/slowMotion';
 import { ballStretch } from './render/superShot';
+import { createVenues } from './render/venues';
 import { BODY, DT, PLAY } from './sim/config';
 import { createGame, step } from './sim/step';
 import type { GameEvent, Vec3 } from './sim/types';
@@ -29,7 +29,6 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const overlay = document.querySelector<HTMLElement>('#hud')!;
 const stage = createStage(canvas);
 const rig = createCameraRig(stage, canvas);
-buildRoom(stage);
 const bin = buildBin(stage);
 const ball = buildBall(stage);
 const characters = await buildCharacters(stage, MAX_PLAYERS).catch((error: unknown) => {
@@ -38,8 +37,10 @@ const characters = await buildCharacters(stage, MAX_PLAYERS).catch((error: unkno
 });
 const markers = buildMarkers(stage);
 const fire = buildFire(stage);
+const effects = createEffects(stage);
+const venues = createVenues(stage, bin, effects);
 // Attend aussi la compilation des shaders : le jeu ne démarre pas sur des saccades.
-const effects = await createEffects(stage);
+await venues.show(DEFAULT_SETTINGS.venue);
 const hud = createHud(overlay);
 const speedLines = createSpeedLines(overlay);
 
@@ -116,8 +117,8 @@ function setMode(next: typeof mode): void {
 
 setMode('intro');
 createMenu(document.querySelector<HTMLElement>('#menu')!, {
-  // Un seul lieu pour l'instant, déjà construit : `settings.venue` ne change encore rien.
-  start(settings) {
+  async start(settings) {
+    await venues.show(settings.venue);
     state = createGame(Date.now(), settings.players);
     speed = settings.speed;
     previous = snapshot();

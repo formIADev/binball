@@ -27,7 +27,7 @@ Le menu d'intro propose **Nouvelle partie**, avec trois réglages :
 | Réglage | Choix | Par défaut |
 |---|---|---|
 | Nombre de joueurs, au total | 3 à 7 | 5 |
-| Lieu | Le bureau | Le bureau |
+| Lieu | Le bureau, l'accueil | Le bureau |
 | Vitesse du jeu | Lente (× 0,75), normale, rapide (× 1,2) | Normale |
 
 En cours de partie, Échap ouvre le menu et met le jeu en pause.
@@ -93,8 +93,8 @@ Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu pre
 - `src/render/` : scène Babylon.
   - Personnages (`characters.ts`) : modèles 3D animés. Leurs animations sont lues image par image (`pose.ts`) d'après l'état du jeu, et la frappe suit le tick de contact (`kick.ts`). Les jambes sont ensuite pliées par le calcul pour que le pied ou la cuisse rencontre le ballon là où il est, pied d'appui planté. Les gestes spéciaux sont dans `specials.ts`, les poses du super-tir dans `superShot.ts`.
   - Feu du super-tir (`fire.ts`) : flammes, traîne, onde de choc et étincelles. Les traits de vitesse sont dans `src/ui/speedLines.ts`.
-  - Décor : construit dans le code, sans fichier à charger (sauf les photos du parquet et des murs de l'essai réaliste, dans `src/assets/textures/`). `room.ts` place les murs, le sol et les meubles de `furniture.ts`, `city.ts` la vue par la fenêtre. Les images (parquet, tapis, écrans, affiches) sont dessinées dans `textures.ts`. `shapes.ts` fusionne les pièces : un seul objet à dessiner par matériau.
-  - Lumière et image : les lampes de jeu sont dans `scene.ts`, celles du bureau dans `furniture.ts`. `effects.ts` ajoute les reflets, l'ombre des creux et les halos. Si le jeu saccade, `quality.ts` baisse la définition.
+  - Décor : construit dans le code, sans fichier à charger (sauf les photos du parquet et des murs de l'essai réaliste, dans `src/assets/textures/`). Chaque lieu est décrit dans `venues.ts` (décor, ambiance, poubelle) et construit à son premier affichage. `reception.ts` contient l'accueil. Pour le bureau, `room.ts` place les murs, le sol et les meubles de `furniture.ts`, `city.ts` la vue par la fenêtre. Les images (parquet, tapis, écrans, affiches) sont dessinées dans `textures.ts`. `shapes.ts` fusionne les pièces : un seul objet à dessiner par matériau.
+  - Lumière et image : les lampes de jeu sont dans `scene.ts`, celles de chaque lieu dans `realism.ts`. `effects.ts` ajoute les reflets, l'ombre des creux et les halos. Si le jeu saccade, `quality.ts` baisse la définition.
   - La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
 - `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`. Essai réaliste : personnage de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; textures de [Poly Haven](https://polyhaven.com), CC0, détaillées dans `src/assets/textures/CREDITS.md`.
 - `src/input/` : clavier et souris, traduits en commandes.

@@ -59,9 +59,14 @@ body {
   padding: 0;
 }
 
-.scores {
+/* Sur fond sombre : les murs de l'accueil sont aussi clairs que le texte. */
+#hud .scores {
   display: flex;
   gap: 28px;
+  width: fit-content;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgb(19 23 36 / 62%);
 }
 
 .scores dt {
@@ -226,6 +231,9 @@ body {
 
 #hud .keys {
   margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgb(19 23 36 / 50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -440,8 +448,7 @@ kbd {
   gap: 10px;
 }
 
-.tile,
-.soon {
+.tile {
   position: relative;
   flex: 1;
 }
@@ -494,15 +501,6 @@ kbd {
   height: 100%;
   border-radius: 12px;
   object-fit: cover;
-}
-
-#menu .soon {
-  display: grid;
-  place-items: center;
-  border: 3px dashed var(--tile);
-  border-radius: 16px;
-  color: #c3ccf0;
-  text-align: center;
 }
 
 .tile:hover span {
@@ -581,8 +579,7 @@ kbd {
     margin-bottom: 8px;
   }
 
-  .tile span,
-  .soon {
+  .tile span {
     font-size: 15px;
   }
 
