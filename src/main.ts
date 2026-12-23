@@ -15,6 +15,7 @@ import { createCameraRig } from './render/camera';
 import { buildCharacters } from './render/characters';
 import { createEffects } from './render/effects';
 import { buildFire } from './render/fire';
+import { createGpuTimer } from './render/gpuTimer';
 import { buildMarkers, strikePoint } from './render/markers';
 import { createStage } from './render/scene';
 import { ballStretch } from './render/superShot';
@@ -24,6 +25,7 @@ import type { Field } from './sim/field';
 import { createGame } from './sim/step';
 import type { Vec3 } from './sim/types';
 import './style.css';
+import { createFrameMeter } from './ui/frameMeter';
 import { createHud, type Gauge } from './ui/hud';
 import { createMenu } from './ui/menu';
 import { createNameTags } from './ui/nameTags';
@@ -112,6 +114,7 @@ await open(DEFAULT_SETTINGS);
 const hud = createHud(overlay);
 const nameTags = createNameTags(overlay, MAX_PLAYERS, rig.toScreen);
 const speedLines = createSpeedLines(overlay);
+const frameMeter = createFrameMeter(createGpuTimer(stage.engine));
 
 const best = {
   solo: Number(localStorage.getItem(BEST_KEYS.solo)) || 0,
@@ -231,10 +234,12 @@ const menu = createMenu(document.querySelector<HTMLElement>('#menu')!, soundButt
   resume: () => setMode('playing'),
 });
 
+const scaled = ({ x, y, z }: Vec3, by: number): Vec3 => ({ x: x * by, y: y * by, z: z * by });
 let lastFrame = performance.now();
 stage.engine.runRenderLoop(() => {
   const now = performance.now();
   effects.watch(now - lastFrame);
+  frameMeter.update(now - lastFrame, stage.engine.getRenderWidth(), stage.engine.getRenderHeight());
   const seconds = Math.min(MAX_FRAME_MS, now - lastFrame) / 1000;
   lastFrame = now;
 
@@ -248,6 +253,7 @@ stage.engine.runRenderLoop(() => {
   const knock = impacts.listen(state, gameSeconds);
   if (knock) hear(knock, ballPosition);
   rig.update(state, ballPosition, seconds);
+  effects.cinema.update(rig.subject(), ballPosition, scaled(state.ball.v, session.timeScale()), seconds);
   ball.update(ballPosition, state.ball.v, ballStretch(state), gameSeconds);
   fire.update(state, ballPosition, gameSeconds);
   characters.update(state, positions, gameSeconds);

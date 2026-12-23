@@ -18,7 +18,7 @@ import woodNormal from '../assets/textures/wood-normal.webp';
 import { light, surface } from './palette';
 import { REALISTIC } from './realism';
 import type { Kit, Triple } from './shapes';
-import { dice, dressWithPhotos, painted, posters, relief, screens, speckle, tactics, tile, woodGrain } from './textures';
+import { brushed, dice, dressWithPhotos, laminate, painted, posters, relief, screens, speckle, tactics, tile, woodGrain } from './textures';
 
 /** Longueur couverte par chaque photo. */
 const WALL_METERS = 3;
@@ -64,6 +64,17 @@ export function createMaterials(scene: Scene) {
     fabric.bumpTexture = relief(scene, 'weave', 256, 2.5, speckle(6000, 1.6));
     fabric.bumpTexture.level = 0.7;
   }
+  const satin = plain('satin', 0.42);
+  const metal = plain('metal', 0.34, 1);
+  // Façades et plateaux : le même satiné, plus mat, avec les fibres et le grain d'un stratifié.
+  const laminated = plain('laminate', REALISTIC ? 0.5 : 0.42);
+  if (REALISTIC) {
+    laminated.albedoTexture = tile(painted(scene, 'fibres', 1024, 1024, laminate), 1, 1, 0.8);
+    laminated.bumpTexture = tile(relief(scene, 'grain', 512, 0.9, speckle(16000, 1.2)), 1, 1, 0.16);
+    laminated.bumpTexture.level = 0.5;
+    metal.bumpTexture = tile(relief(scene, 'brushed', 512, 1.1, brushed), 1, 1, 0.12);
+    metal.bumpTexture.level = 0.4;
+  }
   const leaf = plain('leaf', 0.42);
   leaf.backFaceCulling = false;
   leaf.twoSidedLighting = true;
@@ -77,9 +88,10 @@ export function createMaterials(scene: Scene) {
     leaf,
     water,
     matte: plain('matte', 0.85),
-    satin: plain('satin', 0.42),
+    satin,
+    laminate: laminated,
     gloss: plain('gloss', 0.14),
-    metal: plain('metal', 0.34, 1),
+    metal,
     screens: picture('screens', painted(scene, 'screens', 1024, 640, screens), 0.25, 1.15),
     posters: picture('posters', painted(scene, 'posters', 1536, 720, posters), 0.5, 0),
     board: picture('board', painted(scene, 'tactics', 1100, 650, tactics), 0.28, 0),

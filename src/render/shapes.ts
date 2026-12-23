@@ -3,12 +3,14 @@ import type { Material } from '@babylonjs/core/Materials/material';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateLathe } from '@babylonjs/core/Meshes/Builders/latheBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { CreateRibbon } from '@babylonjs/core/Meshes/Builders/ribbonBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { linear } from './palette';
+import { REALISTIC } from './realism';
 
 export type Triple = readonly [number, number, number];
 
@@ -22,6 +24,8 @@ export interface Kit {
   box(material: Material, hex: string, size: Triple, position: Triple, radius?: number, rotation?: Triple): Mesh;
   /** Pièce tournée, décrite par ses rayons et hauteurs de bas en haut. */
   turned(material: Material, hex: string, profile: readonly (readonly [number, number])[], position: Triple, sides?: number): Mesh;
+  /** Tissu ou sac plissé, décrit par ses contours fermés, de bas en haut. */
+  draped(material: Material, hex: string, rings: readonly (readonly Triple[])[], position: Triple, rotation?: Triple): Mesh;
   tube(material: Material, hex: string, path: readonly Triple[], radius: number): Mesh;
   /** Image à plat, tournée vers la pièce. `crop` : gauche, bas, droite et haut dans la planche, de 0 à 1. */
   picture(material: Material, size: readonly [number, number], position: Triple, crop?: Crop, rotation?: Triple): Mesh;
@@ -61,11 +65,12 @@ export function createKit(scene: Scene): { kit: Kit; finish(): Mesh[] } {
       add,
       box: (material, hex, size, position, radius = 0.008, rotation) =>
         // Deux planches voisines ne montrent pas le même morceau de la photo.
-        add(roundedBox(scene, size, radius, 0.37 * boxes++), material, hex, position, rotation),
+        add(roundedBox(scene, size, radius, 0.37 * boxes++, REALISTIC && !WALLS.includes(material.name)), material, hex, position, rotation),
       turned(material, hex, profile, position, sides = 28) {
         const shape = profile.map(([radius, y]) => new Vector3(radius, y, 0));
         return add(CreateLathe('turned', { shape, tessellation: sides, sideOrientation: Mesh.DOUBLESIDE }, scene), material, hex, position);
       },
+      draped: (material, hex, rings, position, rotation) => add(drape(scene, rings), material, hex, position, rotation),
       tube(material, hex, path, radius) {
         const points = path.map((point) => new Vector3(...point));
         return add(CreateTube('tube', { path: points, radius, tessellation: 10, cap: Mesh.CAP_ALL }, scene), material, hex);
@@ -95,13 +100,23 @@ export function createKit(scene: Scene): { kit: Kit; finish(): Mesh[] } {
   };
 }
 
+/** Surface tendue entre des contours fermés, visible des deux côtés. */
+export function drape(scene: Scene, rings: readonly (readonly Triple[])[]): Mesh {
+  const pathArray = rings.map((ring) => ring.map((point) => new Vector3(...point)));
+  return CreateRibbon('drape', { pathArray, closePath: true, sideOrientation: Mesh.DOUBLESIDE }, scene);
+}
+
+/** Les murs et les plafonds : leur lumière est dans une image, celle des meubles dans leurs sommets (`baked.ts`). */
+const WALLS = ['wall', 'paint'];
+/** Écart maximal entre deux sommets d'un meuble, en mètres, pour que sa lumière calculée ait du détail. */
+const LIGHT_STEP = 0.2;
 /** Subdivisions d'une arête arrondie, par face. */
 const BEVEL_STEPS = 2;
-/** Sommets d'une face de boîte, rangés en carré. Les six faces se suivent. */
+/** Sommets d'une face de mur, rangés en carré. Les six faces se suivent. */
 export const FACE_VERTICES = (2 * (BEVEL_STEPS + 1)) ** 2;
 
-/** Les UV sont en mètres, pour que le bois garde la même échelle sur tous les meubles. Son fil suit le plus grand côté. `shift` les décale. */
-function roundedBox(scene: Scene, size: Triple, radius: number, shift: number): Mesh {
+/** Les UV sont en mètres, pour que le bois garde la même échelle sur tous les meubles. Son fil suit le plus grand côté. `shift` les décale. `fine` : des sommets aussi au milieu des faces. */
+function roundedBox(scene: Scene, size: Triple, radius: number, shift: number, fine: boolean): Mesh {
   const half = size.map((side) => side / 2) as [number, number, number];
   const bevel = Math.min(radius, ...half);
   const positions: number[] = [];
@@ -109,10 +124,13 @@ function roundedBox(scene: Scene, size: Triple, radius: number, shift: number): 
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  /** Positions des sommets le long d'un côté : serrées dans l'arrondi, rien entre les deux. */
+  /** Positions des sommets le long d'un côté : serrées dans l'arrondi, et peu ou rien entre les deux. */
   const stops = (extent: number) => {
     const near = Array.from({ length: BEVEL_STEPS + 1 }, (_, i) => -extent + (bevel * i) / BEVEL_STEPS);
-    return [...near, ...near.map((value) => -value).reverse()];
+    const flat = 2 * (extent - bevel);
+    const parts = fine ? Math.ceil(flat / LIGHT_STEP) : 1;
+    const middle = Array.from({ length: Math.max(0, parts - 1) }, (_, i) => bevel - extent + (flat * (i + 1)) / parts);
+    return [...near, ...middle, ...near.map((value) => -value).reverse()];
   };
 
   for (const axis of [0, 1, 2] as const) {

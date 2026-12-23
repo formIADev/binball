@@ -1,11 +1,13 @@
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import hallwayLight from '../assets/light/hallway.json';
+import hallwayFurniture from '../assets/light/hallway-furniture.bin?url';
 import hallwayImage from '../assets/light/hallway.webp';
 import roomLight from '../assets/light/room.json';
+import roomFurniture from '../assets/light/room-furniture.bin?url';
 import roomImage from '../assets/light/room.webp';
 import type { Venue } from '../game/settings';
-import { applyBakedLight, type BakedLight } from './baked';
+import { applyBakedLight, applyFurnitureLight, type BakedLight } from './baked';
 import { BIN_LOOKS, type BinLook, type BinView } from './bin';
 import { photograph, type Effects } from './effects';
 import { createMaterials, type Materials } from './furniture';
@@ -30,8 +32,8 @@ export interface VenuePlan {
 }
 
 const PLANS: Record<Venue, VenuePlan> = {
-  room: { build: buildRoom, light: { image: roomImage, ...roomLight }, atmosphere: ATMOSPHERE, bin: BIN_LOOKS.beige, field: OPEN_FIELD, view: HIGH_VIEW, foreshortening: 0.01 },
-  hallway: { build: buildReception, light: { image: hallwayImage, ...hallwayLight }, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green, field: HALLWAY_FIELD, view: HALLWAY_VIEW, foreshortening: 0.18 },
+  room: { build: buildRoom, light: { image: roomImage, ...roomLight, furniture: { url: roomFurniture, ...roomLight.furniture } }, atmosphere: ATMOSPHERE, bin: BIN_LOOKS.beige, field: OPEN_FIELD, view: HIGH_VIEW, foreshortening: 0.01 },
+  hallway: { build: buildReception, light: { image: hallwayImage, ...hallwayLight, furniture: { url: hallwayFurniture, ...hallwayLight.furniture } }, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green, field: HALLWAY_FIELD, view: HALLWAY_VIEW, foreshortening: 0.18 },
 };
 
 export interface Venues {
@@ -59,7 +61,10 @@ export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venu
         build(stage, materials);
         place = { meshes: scene.meshes.filter((mesh) => !before.has(mesh)), reflections: null };
         built.set(venue, place);
-        if (REALISTIC) applyBakedLight(stage, place.meshes, light);
+        if (REALISTIC) {
+          applyBakedLight(stage, place.meshes, light);
+          await applyFurnitureLight(stage, place.meshes, light);
+        }
       }
       for (const mesh of place.meshes) mesh.setEnabled(true);
       place.reflections ??= await photograph(stage, place.meshes);

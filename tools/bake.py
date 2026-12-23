@@ -1,9 +1,10 @@
 """Calcule d'avance la lumière des murs, des plafonds et des sols d'un lieu. Voir tools/README.md.
 
 blender -b --factory-startup -P tools/bake.py -- bake <decor.json> <dossier> [côté] [échantillons] [threads]
+blender -b --factory-startup -P tools/bake.py -- furniture <decor.json> <dossier> [échantillons] [threads]
 blender -b --factory-startup -P tools/bake.py -- mix <decor.json> <dossier>
 
-`bake` calcule chaque groupe de lumières à part, et `mix` les dose : régler l'ambiance ne demande pas de tout recalculer.
+`furniture` ne recalcule que les meubles, quand ni les murs ni les lampes n'ont changé. `bake` calcule chaque groupe de lumières à part, et `mix` les dose : régler l'ambiance ne demande pas de tout recalculer.
 """
 import base64
 import json
@@ -13,12 +14,15 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils.kdtree import KDTree
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # Le plafonnier de `scene.ts`.
 SUN = (-0.12, -1, 0.14)
 # Écart entre deux faces, en pixels : la compression bave un peu, elle ne doit pas atteindre la voisine.
 GAP = 8
+# Images à plat, dont les seuls sommets sont dans l'ombre de leur cadre : elles gardent l'éclairage simple.
+PICTURES = ('decor-board', 'decor-posters')
 SMALLEST = 3
 BRIGHTEST = 2.5
 # Ce qu'on peut voir de la pièce : les faces qui lui tournent le dos ne prennent pas de place.
@@ -60,6 +64,8 @@ class Decor:
             mesh['colors'] = values(mesh['colors'], np.float32, 4)
             mesh['indices'] = values(mesh['indices'], np.uint32, 3)
         self.targets = [mesh for mesh in self.meshes if mesh['faces']]
+        # Les meubles sont calculés sommet par sommet : ils n'ont pas de place dans l'image.
+        self.furniture = [mesh for mesh in self.meshes if not mesh['faces'] and max(mesh['glow']) == 0 and mesh['name'] not in PICTURES]
 
 
 def layout(decor, size):
@@ -153,7 +159,11 @@ def material(mesh, image):
 
 def add(mesh, image=None, uvs=None):
     data = bpy.data.meshes.new(mesh['name'])
-    points, triangles = to_blender(mesh['positions']), mesh['indices'].astype(int)
+    spots = mesh['positions']
+    if mesh.get('soft'):
+        # Un pot ou un tissu a deux faces au même endroit : écartées, elles ne se font plus d'ombre.
+        spots = spots + 0.0006 * mesh['normals']
+    points, triangles = to_blender(spots), mesh['indices'].astype(int)
     # Les triangles doivent regarder du même côté que les normales du jeu, sinon c'est l'intérieur des murs qui serait éclairé.
     corners = points[triangles]
     facing = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
@@ -168,6 +178,9 @@ def add(mesh, image=None, uvs=None):
         loops = np.empty(len(data.loops), int)
         data.loops.foreach_get('vertex_index', loops)
         layer.data.foreach_set('uv', uvs[loops].astype(np.float32).ravel())
+    if mesh.get('soft'):
+        data.shade_smooth()
+        data.color_attributes.active_color = data.color_attributes.new('baked', 'FLOAT_COLOR', 'POINT')
     made, shader = material(mesh, image)
     data.materials.append(made)
     thing = bpy.data.objects.new(mesh['name'], data)
@@ -215,7 +228,7 @@ def denoise(pixels):
     return flat.reshape(size, size, -1)[..., :3]
 
 
-def bake(decor, folder, size, samples, threads):
+def bake(decor, folder, size, samples, threads, only_furniture=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
@@ -233,12 +246,17 @@ def bake(decor, folder, size, samples, threads):
     image.colorspace_settings.name = 'Non-Color'
 
     plan = layout(decor, size)
+    for mesh in decor.furniture:
+        mesh['soft'] = True
+    furniture = []
     targets, glows = [], {}
     for mesh in decor.meshes:
         uvs = light_uvs(mesh, plan[mesh['name']], size) if mesh['faces'] else None
         thing, glow = add(mesh, image, uvs)
         if mesh['faces']:
             targets.append(thing)
+        if mesh.get('soft'):
+            furniture.append((mesh['name'], thing))
         if glow:
             glows[mesh['material']] = glow
     walls = [thing for thing in targets if len(plan[thing.name]) > 1]
@@ -269,17 +287,41 @@ def bake(decor, folder, size, samples, threads):
         np.save(os.path.join(folder, f'{decor.venue}-{name}.npy'), denoise(flat.reshape(size, size, 4)[..., :3]))
         print(f'{decor.venue} : {name} calculé', flush=True)
 
+    def run_furniture(name, passes):
+        """La même lumière, reçue par les sommets des meubles. Sans débruiteur, il faut plus d'échantillons."""
+        scene.render.bake.target = 'VERTEX_COLORS'
+        scene.cycles.samples = 4 * samples
+        parts = []
+        for _, thing in furniture:
+            for other in scene.objects:
+                other.select_set(other == thing)
+            bpy.context.view_layer.objects.active = thing
+            bpy.ops.object.bake(type='DIFFUSE', pass_filter=passes, target='VERTEX_COLORS', use_clear=True)
+            flat = np.empty(len(thing.data.vertices) * 4, np.float32)
+            thing.data.attributes['baked'].data.foreach_get('color', flat)
+            parts.append(flat.reshape(-1, 4)[:, :3])
+        scene.render.bake.target = 'IMAGE_TEXTURES'
+        scene.cycles.samples = samples
+        np.save(os.path.join(folder, f'{decor.venue}-furniture-{name}.npy'), np.concatenate(parts))
+        print(f'{decor.venue} : {name} calculé pour les meubles', flush=True)
+
     for glow in glows.values():
         glow.inputs['Strength'].default_value = 0
     for name, glow in glows.items():
         glow.inputs['Strength'].default_value = 1
-        run(name, targets, {'DIRECT', 'INDIRECT'})
+        if not only_furniture:
+            run(name, targets, {'DIRECT', 'INDIRECT'})
+        run_furniture(name, {'DIRECT', 'INDIRECT'})
         glow.inputs['Strength'].default_value = 0
     # Comme dans le jeu, ni les murs ni les plafonds n'arrêtent le plafonnier.
     for thing in walls + roof:
         thing.visible_shadow = False
     sun.energy = 1
     sun.angle = 0
+    # Les meubles aussi le reçoivent en direct dans le jeu, avec l'ombre des joueurs.
+    run_furniture('sun', {'INDIRECT'})
+    if only_furniture:
+        return
     run('sun', targets, {'INDIRECT'})
     # Les sols le reçoivent en direct dans le jeu. Sur les murs, il est calculé ici, avec des ombres douces.
     sun.angle = math.radians(12)
@@ -288,7 +330,60 @@ def bake(decor, folder, size, samples, threads):
         json.dump({'size': size, 'meshes': plan}, file)
 
 
+def settle(mesh, light, reach=0.1):
+    """Débruite la lumière d'un meuble : chaque sommet prend la moyenne de ses voisins tournés du même côté."""
+    points, normals = mesh['positions'].astype(float), mesh['normals'].astype(float)
+    tree = KDTree(len(points))
+    for i, point in enumerate(points):
+        tree.insert(point, i)
+    tree.balance()
+    # Les sommets superposés, nombreux aux arêtes, ne sont calculés qu'une fois.
+    keys, first, back = np.unique(np.c_[points, normals].round(3), axis=0, return_index=True, return_inverse=True)
+    out = np.empty((len(first), 3))
+    for k, i in enumerate(first):
+        found = tree.find_range(points[i], 2 * reach)
+        near = np.array([j for _, j, _ in found])
+        gaps = np.array([gap for _, _, gap in found])
+        share = np.exp(-(gaps / reach) ** 2) * np.clip((normals[near] @ normals[i] - 0.85) / 0.15, 0, 1)
+        out[k] = share @ light[near] / share.sum() if share.sum() > 0 else light[i]
+    return out[back.ravel()]
+
+
+def furniture_light(decor, folder):
+    """Écrit la lumière des meubles, trois octets par sommet, et renvoie la part de chacun."""
+    total = 0
+    for name, dose in MIXES[decor.venue].items():
+        path = os.path.join(folder, f'{decor.venue}-furniture-{name}.npy')
+        if any(dose) and os.path.exists(path):
+            total = total + np.load(path) * dose
+    first = 0
+    for mesh in decor.furniture:
+        part = slice(first, first + len(mesh['positions']))
+        total[part] = settle(mesh, total[part])
+        first = part.stop
+    scale = min(BRIGHTEST, float(np.percentile(total, 99.5)))
+    encoded = (np.clip(total / scale, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8)
+    encoded.tofile(os.path.join(ROOT, 'src/assets/light', f'{decor.venue}-furniture.bin'))
+    meshes, first = {}, 0
+    for mesh in decor.furniture:
+        count = len(mesh['positions'])
+        meshes[mesh['name']] = {'first': first, 'count': count, 'center': (mesh['positions'].astype(float).mean(0) * 100).round(3).tolist()}
+        first += count
+    print(f'{decor.venue} : {first} sommets de meubles, blanc à {scale:.2f}, moyenne {total.mean():.3f}')
+    return {'scale': round(scale, 4), 'meshes': meshes}
+
+
 def mix(decor, folder):
+    sheet = os.path.join(ROOT, 'src/assets/light', f'{decor.venue}.json')
+    if not os.path.exists(os.path.join(folder, f'{decor.venue}-plan.json')):
+        # Seuls les meubles ont été recalculés : l'image des murs reste.
+        with open(sheet) as file:
+            light = json.load(file)
+        light['furniture'] = furniture_light(decor, folder)
+        with open(sheet, 'w') as file:
+            json.dump(light, file, separators=(',', ':'))
+            file.write('\n')
+        return
     with open(os.path.join(folder, f'{decor.venue}-plan.json')) as file:
         plan = json.load(file)
     size = plan['size']
@@ -317,7 +412,7 @@ def mix(decor, folder):
     image.filepath_raw = os.path.join(out, f'{decor.venue}.webp')
     image.save(quality=92)
     with open(os.path.join(out, f'{decor.venue}.json'), 'w') as file:
-        json.dump({'size': size, 'scale': round(scale, 4), 'meshes': plan['meshes']}, file, separators=(',', ':'))
+        json.dump({'size': size, 'scale': round(scale, 4), 'meshes': plan['meshes'], 'furniture': furniture_light(decor, folder)}, file, separators=(',', ':'))
         file.write('\n')
     print(f'{decor.venue} : {os.path.getsize(image.filepath_raw) // 1024} Ko, blanc à {scale:.2f}')
 
@@ -327,5 +422,8 @@ if __name__ == '__main__':
     if step == 'bake':
         size, samples, threads = (int(value) for value in (options + ['2048', '256', '8'][len(options):]))
         bake(Decor(path), folder, size, samples, threads)
+    elif step == 'furniture':
+        samples, threads = (int(value) for value in (options + ['256', '8'][len(options):]))
+        bake(Decor(path), folder, 2048, samples, threads, only_furniture=True)
     else:
         mix(Decor(path), folder)

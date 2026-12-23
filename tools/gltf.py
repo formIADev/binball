@@ -32,6 +32,12 @@ class Writer:
         self.gltf = {'asset': {'version': '2.0', 'generator': 'binball tools'}, 'scene': 0, 'bufferViews': [], 'accessors': []}
         self.blob = bytearray()
 
+    def reopen(self, gltf, path):
+        """Continue un fichier lu par `read`."""
+        data = open(path, 'rb').read()
+        self.gltf = gltf
+        self.blob = bytearray(data[28 + struct.unpack('<I', data[12:16])[0]:])
+
     def view(self, data, target=None):
         self.blob += b'\0' * (-len(self.blob) % 4)
         self.gltf['bufferViews'].append({'buffer': 0, 'byteOffset': len(self.blob), 'byteLength': len(data), **({'target': target} if target else {})})

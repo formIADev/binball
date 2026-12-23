@@ -88,6 +88,55 @@ export function relief(scene: Scene, name: string, size: number, depth: number, 
   return tile(texture, 1, 1, 1);
 }
 
+/** Film plastique froissé : des facettes inclinées en tous sens, posées les unes sur les autres. */
+export function crumple(count: number): Painter {
+  const random = dice(23);
+  return (ctx, width, height) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, width, height);
+    for (let i = 0; i < count; i++) {
+      const [x, y, size, turn] = [random.between(0, width), random.between(0, height), random.between(0.03, 0.13) * width, random.between(0, 2 * Math.PI)];
+      const corners = [0, 1, 2].map((k) => turn + (2 * Math.PI * k) / 3 + random.between(-0.6, 0.6)).map((angle) => [size * Math.cos(angle), size * Math.sin(angle)] as const);
+      const tone = random.next() < 0.5 ? '0 0 0' : '255 255 255';
+      // Ce qui dépasse d'un bord revient par l'autre : l'image se répète.
+      for (const dx of [-width, 0, width]) for (const dy of [-height, 0, height]) {
+        if (x + dx < -size || x + dx > width + size || y + dy < -size || y + dy > height + size) continue;
+        const slope = ctx.createLinearGradient(x + dx, y + dy, x + dx + corners[0]![0], y + dy + corners[0]![1]);
+        slope.addColorStop(0, `rgb(${tone} / 0.22)`);
+        slope.addColorStop(1, `rgb(${tone} / 0)`);
+        ctx.fillStyle = slope;
+        ctx.beginPath();
+        for (const [cx, cy] of corners) ctx.lineTo(x + dx + cx, y + dy + cy);
+        ctx.fill();
+      }
+    }
+  };
+}
+
+/** Métal brossé : des rayures fines dans la longueur. */
+export function brushed(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const random = dice(29);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, width, height);
+  for (let i = 0; i < 2600; i++) {
+    const [x, y, length] = [random.between(0, width), random.between(0, height), random.between(0.2, 0.9) * width];
+    ctx.fillStyle = `rgb(${random.next() < 0.5 ? '0 0 0' : '255 255 255'} / ${random.between(0.05, 0.2)})`;
+    for (const dx of [0, -width]) ctx.fillRect(x + dx, y, length, 1);
+  }
+}
+
+/** Stratifié : un voile de fibres, à peine plus sombres que le fond. */
+export function laminate(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const random = dice(31);
+  ctx.fillStyle = '#f6f6f6';
+  ctx.fillRect(0, 0, width, height);
+  for (let i = 0; i < 5200; i++) {
+    const [x, y, length] = [random.between(0, width), random.between(0, height), random.between(0.02, 0.12) * width];
+    ctx.fillStyle = `rgb(${random.next() < 0.6 ? '60 56 50' : '255 255 255'} / ${random.between(0.01, 0.05)})`;
+    for (const dx of [0, -width]) ctx.fillRect(x + dx, y, length, random.between(1, 2.4));
+  }
+}
+
 /** Répète une texture dont un exemplaire couvre `meters` mètres. */
 export function tile<T extends Texture>(texture: T, width: number, depth: number, meters: number): T {
   texture.wrapU = Texture.WRAP_ADDRESSMODE;
@@ -519,4 +568,70 @@ export function skyline({ seed, facade, widths, heights, pane, lit }: District):
       x += w;
     }
   };
+}
+
+/** Directions des 12 pentagones et des 20 hexagones d'un ballon de foot, divisées par leur distance au centre. */
+const PANELS = (() => {
+  const golden = (1 + Math.sqrt(5)) / 2;
+  const signs = [-1, 1];
+  const turned = (x: number, y: number, z: number) => [[x, y, z], [y, z, x], [z, x, y]];
+  const pentagons = signs.flatMap((a) => signs.flatMap((b) => turned(0, a, b * golden)));
+  const hexagons = signs.flatMap((a) => signs.flatMap((b) => [
+    ...turned(0, a * golden, b / golden),
+    ...signs.map((c) => [a, b, c]),
+  ]));
+  const scaled = (centers: number[][], distance: number, pentagon: boolean) => centers.map((center) => {
+    const length = Math.hypot(...center) * distance;
+    return { x: center[0]! / length, y: center[1]! / length, z: center[2]! / length, pentagon };
+  });
+  // Distances pour des côtés de longueur 1.
+  return [...scaled(pentagons, 2.327, true), ...scaled(hexagons, 2.267, false)];
+})();
+
+/**
+ * Peint les panneaux d'un ballon de foot. L'image couvre une moitié du ballon et se répète sur l'autre,
+ * car ses panneaux sont les mêmes après un demi-tour. `shade` reçoit l'écart à la couture, nul dessus.
+ */
+function panels(shade: (pentagon: boolean, seam: number, x: number, y: number) => readonly [number, number, number]): Painter {
+  return (ctx, width, height) => {
+    const image = ctx.createImageData(width, height);
+    for (let row = 0; row < height; row++) {
+      const polar = (Math.PI * (row + 0.5)) / height;
+      const [ring, y] = [Math.sin(polar), Math.cos(polar)];
+      for (let column = 0; column < width; column++) {
+        const angle = (Math.PI * (column + 0.5)) / width;
+        const [x, z] = [ring * Math.cos(angle), ring * Math.sin(angle)];
+        let [best, second, pentagon] = [0, 0, false];
+        for (const panel of PANELS) {
+          const facing = x * panel.x + y * panel.y + z * panel.z;
+          if (facing > best) [second, best, pentagon] = [best, facing, panel.pentagon];
+          else if (facing > second) second = facing;
+        }
+        image.data.set([...shade(pentagon, best - second, column, row), 255], 4 * (row * width + column));
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  };
+}
+
+/** Largeur d'une couture, dans l'unité de `panels`. */
+const SEAM = 0.011;
+
+/** Cuir de deux teintes, assombri le long des coutures. Couleurs de 0 à 255. */
+export function leather(hexagon: readonly number[], pentagon: readonly number[]): Painter {
+  return panels((isPentagon, seam) => {
+    const light = 0.45 + 0.55 * Math.min(1, seam / SEAM);
+    const [r, g, b] = isPentagon ? pentagon : hexagon;
+    return [r! * light, g! * light, b! * light];
+  });
+}
+
+/** Relief du même ballon : panneaux bombés, coutures en creux et grain du cuir. */
+export function leatherHeight(): Painter {
+  const random = dice(11);
+  return panels((_, seam) => {
+    const bulge = 1 - (1 - Math.min(1, seam / (3 * SEAM))) ** 2;
+    const height = 40 + 190 * bulge + random.between(-7, 7);
+    return [height, height, height];
+  });
 }

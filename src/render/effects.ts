@@ -10,9 +10,11 @@ import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPi
 import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
+import { GeometryBufferRenderer } from '@babylonjs/core/Rendering/geometryBufferRenderer';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent';
 import '@babylonjs/core/Rendering/prePassRendererSceneComponent';
 import '@babylonjs/core/Shaders/geometry.vertex';
+import { createCinema, type Cinema } from './cinema';
 import { createQualityGovernor } from './quality';
 import type { Atmosphere } from './realism';
 import type { Stage } from './scene';
@@ -28,6 +30,7 @@ function fixOcclusionNormals(): void {
 }
 
 export interface Effects {
+  cinema: Cinema;
   /** À appeler à chaque image, avec sa durée réelle : baisse la définition si la machine ne suit pas. */
   watch(frameMs: number): void;
   /** Tirage de l'image propre à un lieu. */
@@ -54,14 +57,15 @@ export async function photograph({ engine, scene }: Stage, decor: AbstractMesh[]
 }
 
 /** Traitement de l'image. À appeler une fois la caméra en place. */
-export function createEffects({ engine, scene }: Stage): Effects {
+export function createEffects(stage: Stage): Effects {
+  const { engine, scene } = stage;
   fixOcclusionNormals();
   const cameras = [scene.activeCamera!];
   scene.environmentIntensity = 0.9;
 
   // Assombrit les creux : dessous des meubles, coins, contact des pieds avec le sol.
   // Calculé en demi-définition : il est flou par nature, et l'écart ne se voit pas.
-  scene.enableGeometryBufferRenderer(0.5);
+  const geometry = scene.enableGeometryBufferRenderer(0.5)!;
   const occlusion = new SSAO2RenderingPipeline('occlusion', scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, cameras, true, Constants.TEXTURETYPE_HALF_FLOAT);
   occlusion.radius = 0.7;
   occlusion.totalStrength = 1.1;
@@ -91,7 +95,9 @@ export function createEffects({ engine, scene }: Stage): Effects {
   const govern = createQualityGovernor();
   const fullScaling = engine.getHardwareScalingLevel();
   let current = 1;
+  const depth = geometry.getGBuffer().textures[geometry.getTextureIndex(GeometryBufferRenderer.DEPTH_TEXTURE_TYPE)]!;
   return {
+    cinema: createCinema(stage, depth),
     adjust({ exposure, contrast, vignette }) {
       imageProcessing.exposure = exposure;
       imageProcessing.contrast = contrast;

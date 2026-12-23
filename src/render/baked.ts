@@ -4,6 +4,7 @@ import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines'
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Scene } from '@babylonjs/core/scene';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Stage } from './scene';
@@ -18,6 +19,15 @@ export interface BakedLight {
   scale: number;
   /** Les faces de chaque objet, dans l'ordre. `null` : jamais visible. */
   meshes: Record<string, readonly (readonly number[] | null)[]>;
+  /** Celle des meubles, dans leurs sommets : l'adresse d'un fichier de trois octets par sommet, et la part de chaque objet. */
+  furniture: { url: string; scale: number; meshes: Record<string, FurniturePlan> };
+}
+
+export interface FurniturePlan {
+  first: number;
+  count: number;
+  /** Moyenne des sommets en centimètres : elle dit si le meuble a changé depuis le calcul. */
+  center: readonly number[];
 }
 
 /**
@@ -110,6 +120,96 @@ finalColor.rgb += surfaceAlbedo.rgb * lightmapColor.rgb * aoOut.ambientOcclusion
   * max(0., 1. + dot(normalW - geometricNormalW, vec3(.35, .85, -.4)));`,
     };
   }
+}
+
+const VERTEX_LIGHT = 'bakedLight';
+
+/** La même chose pour un meuble, dont la lumière est donnée sommet par sommet. */
+class VertexLightPlugin extends MaterialPluginBase {
+  constructor(material: PBRMaterial) {
+    super(material, 'VertexLight', 201, { VERTEX_LIGHT: false });
+    this._enable(true);
+  }
+
+  override getClassName(): string {
+    return 'VertexLightPlugin';
+  }
+
+  override prepareDefines(defines: MaterialDefines, _scene: Scene, mesh: AbstractMesh): void {
+    // Une matière sert dans plusieurs lieux, dont l'un peut ne pas avoir sa lumière.
+    defines['VERTEX_LIGHT'] = mesh.isVerticesDataPresent(VERTEX_LIGHT);
+  }
+
+  override getAttributes(attributes: string[], _scene: Scene, mesh: AbstractMesh): void {
+    if (mesh.isVerticesDataPresent(VERTEX_LIGHT)) attributes.push(VERTEX_LIGHT);
+  }
+
+  override getCustomCode(shaderType: string): Record<string, string> | null {
+    if (shaderType === 'vertex') {
+      return {
+        CUSTOM_VERTEX_DEFINITIONS: `
+#ifdef VERTEX_LIGHT
+attribute vec3 ${VERTEX_LIGHT};
+varying vec3 vVertexLight;
+#endif`,
+        CUSTOM_VERTEX_MAIN_END: `
+#ifdef VERTEX_LIGHT
+vVertexLight = ${VERTEX_LIGHT};
+#endif`,
+      };
+    }
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `
+#ifdef VERTEX_LIGHT
+varying vec3 vVertexLight;
+#endif`,
+      // Un recoin sombre ne reflète pas non plus la pièce.
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+#if defined(VERTEX_LIGHT) && defined(REFLECTION)
+finalIrradiance = vec3(0.);
+finalRadianceScaled *= clamp(1.6 * dot(vVertexLight, vec3(.3, .6, .1)), .15, 1.);
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+#ifdef VERTEX_LIGHT
+finalColor.rgb += surfaceAlbedo.rgb * vVertexLight * aoOut.ambientOcclusionColor
+  * max(0., 1. + dot(normalW - geometricNormalW, vec3(.35, .85, -.4)));
+#endif`,
+    };
+  }
+}
+
+/** Moyenne des sommets d'un objet, en centimètres. */
+export function centerOf(mesh: AbstractMesh): number[] {
+  const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < positions.length; i++) sum[i % 3]! += positions[i]!;
+  return sum.map((value) => (300 * value) / positions.length);
+}
+
+/** Vrai si cet objet est celui du calcul, au sommet près. */
+export function sameFurniture(mesh: AbstractMesh, { count, center }: FurniturePlan): boolean {
+  return mesh.getTotalVertices() === count && centerOf(mesh).every((value, i) => Math.abs(value - center[i]!) < 0.05);
+}
+
+/** Éclaire les meubles d'un lieu. Un meuble déplacé garde l'éclairage simple, avec ceux de la même matière. */
+export async function applyFurnitureLight(stage: Stage, decor: readonly AbstractMesh[], { furniture }: BakedLight): Promise<void> {
+  const answer = await fetch(furniture.url);
+  if (!answer.ok) return console.warn(`Lumière des meubles introuvable : ${answer.status}`);
+  const bytes = new Uint8Array(await answer.arrayBuffer());
+  const stale: string[] = [];
+  for (const [name, plan] of Object.entries(furniture.meshes)) {
+    const mesh = decor.find((candidate) => candidate.name === name) as Mesh | undefined;
+    if (!mesh || !sameFurniture(mesh, plan)) {
+      stale.push(name);
+      continue;
+    }
+    const light = Float32Array.from(bytes.subarray(3 * plan.first, 3 * (plan.first + plan.count)), (byte) => (byte / 255) ** 2.2 * furniture.scale);
+    mesh.setVerticesBuffer(new VertexBuffer(stage.engine, light, VERTEX_LIGHT, { updatable: false, stride: 3, size: 3 }));
+    const material = mesh.material as PBRMaterial;
+    if (!material.pluginManager?.getPlugin('VertexLight')) new VertexLightPlugin(material);
+    stage.prelight(mesh, true);
+  }
+  if (stale.length > 0) console.warn(`Meubles changés depuis le calcul de leur lumière (${stale.join(', ')}) : voir tools/README.md`);
 }
 
 /** Éclaire un lieu avec sa lumière calculée d'avance. Sans effet, sauf un avertissement, si le décor a changé depuis. */

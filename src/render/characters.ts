@@ -21,6 +21,7 @@ import { BALL, BODY, GAME_SPEED, PLAY, TOUCHES } from '../sim/config';
 import { flatDistance, smooth } from '../sim/math';
 import { aimFor, isSpecial, toPlayerFrame, type Offset } from '../sim/receive';
 import type { GameState, SpecialTouch, Touch, Vec3 } from '../sim/types';
+import { createFace, type Face } from './face';
 import { KICK_CONTACT, kickProgress, reachProgress, servePose } from './kick';
 import { MAX_LIGHTS, SHIRTS, surface } from './palette';
 import { createPoser, type ClipNames, type Leg, type Poser } from './pose';
@@ -93,6 +94,9 @@ const THIGH_POP = 0.14;
 const POP_SECONDS = 0.26 / GAME_SPEED;
 /** Distance maximale dont le bassin avance quand la jambe seule ne suffit pas. */
 const LUNGE = 0.4;
+/** Rotation maximale de la tête vers le ballon, en radians, et vitesse à laquelle elle le suit. */
+const MAX_GAZE = 0.55;
+const GAZE_RATE = 7;
 /** Rotation maximale du corps vers le ballon, en radians. */
 const MAX_TURN = 0.7;
 /** Engagement à partir duquel le pied d'appui ne bouge plus. */
@@ -124,6 +128,8 @@ interface Avatar {
   model: keyof typeof AVATARS;
   build: Build;
   clips?: ClipNames;
+  /** Assombrit les vêtements, de 0 à 1 : sous les lampes de jeu, un blanc pur brillerait comme une ampoule. */
+  cloth?: number;
 }
 
 const MAN = { build: MAN_BUILD, clips: { idle: 'idleMan' } };
@@ -151,7 +157,7 @@ const AVATAR_LOOKS: readonly Avatar[] = [
   { model: 'yellow', ...WOMAN },
   { model: 'teal', ...MAN },
   { model: 'violet', ...WOMAN },
-  { model: 'white', ...MAN },
+  { model: 'white', ...MAN, cloth: 0.64 },
   { model: 'blue', ...MAN },
 ];
 
@@ -197,6 +203,10 @@ interface Rig extends Motion {
   body: TransformNode;
   poser: Poser;
   springs: Springs;
+  /** Null pour les personnages stylisés, au visage figé. */
+  face: Face | null;
+  /** Rotation de la tête vers le ballon, en radians. */
+  gaze: { turn: number };
   spine: { node: TransformNode; bend: number; head: boolean }[];
 }
 
@@ -275,6 +285,9 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
       const feeling = sinceMood < MOOD_SECONDS ? Math.sin((Math.PI * sinceMood) / MOOD_SECONDS) : 0;
       const joy = mood === 'joy' ? feeling : 0;
       const dismay = mood === 'dismay' ? feeling : 0;
+      // Le visage garde l'émotion plus longtemps que le corps.
+      const smile = 1 - smooth(Math.min(1, Math.max(0, sinceMood / MOOD_SECONDS - 0.8)));
+      const joyful = mood === 'joy' ? 1 : 0;
 
       rigs.forEach((rig, id) => {
         const spot = positions[id];
@@ -328,10 +341,12 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
           lean += (superPose.lean - lean) * superPose.weight;
           nod += (superPose.nod - nod) * superPose.weight;
         }
+        if (rig.face) look += followBall(rig, state.ball.p, 1 - Math.max(engaged, superPose?.weight ?? 0), seconds);
         poser.settle();
         bend(rig.spine, dismay + lean, dismay + nod, look);
         // Après le buste, qui emporte les épaules.
         if (superPose) for (const side of ['L', 'R'] as const) poser.pointArm(side, superPose.arms[side], superPose.weight);
+        rig.face?.update({ target: new Vector3(state.ball.p.x, state.ball.p.y, state.ball.p.z), joy: smile * joyful, dismay: smile * (1 - joyful) }, seconds);
         // En dernier : cheveux et vêtements suivent le corps, avec un temps de retard.
         rig.springs.update(seconds);
       });
@@ -342,6 +357,17 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
 /** Incline le buste et la tête, à appliquer sur la pose en cours. */
 function bend(spine: Rig['spine'], lean: number, nod: number, look = 0): void {
   for (const { node, bend, head } of spine) node.addRotation(bend * (head ? nod : lean), head ? look / 2 : 0, 0);
+}
+
+/** Tourne peu à peu la tête vers le ballon, et renvoie l'angle à lui donner. `free` : 0 quand un geste l'occupe déjà. */
+function followBall({ root, gaze }: Rig, ball: Vec3, free: number, seconds: number): number {
+  const angle = Math.atan2(ball.x - root.position.x, ball.z - root.position.z) - root.rotation.y;
+  const wrapped = Math.atan2(Math.sin(angle), Math.cos(angle));
+  // Les yeux font le reste du chemin.
+  const goal = Math.max(-MAX_GAZE, Math.min(MAX_GAZE, 0.6 * wrapped));
+  gaze.turn += (goal - gaze.turn) * (1 - Math.exp(-GAZE_RATE * seconds));
+  // Les os de la tête sont dans un repère en miroir.
+  return -gaze.turn * free;
 }
 
 /** Place le joueur face à la poubelle et renvoie sa vitesse, vers sa droite et vers l'avant. */
@@ -522,6 +548,7 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, shared: Animati
   const poser = createPoser(body, shared ?? copy.animationGroups, avatar?.clips);
   for (const group of copy.animationGroups) group.dispose();
   const springs = createSprings(body);
+  const face = createFace(body);
 
   if ('parts' in look) {
     dress(scene, body, look, SHIRTS[id % SHIRTS.length]!);
@@ -530,6 +557,7 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, shared: Animati
       material.maxSimultaneousLights = MAX_LIGHTS;
       // Les cheveux ont des normales tournées vers l'extérieur : les retourner assombrirait l'envers des mèches.
       material.twoSidedLighting = false;
+      if (look.cloth && material.name === 'Body') material.albedoColor.set(look.cloth, look.cloth, look.cloth);
     }
   }
   for (const mesh of body.getChildMeshes()) {
@@ -548,6 +576,8 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, shared: Animati
     body,
     poser,
     springs,
+    face,
+    gaze: { turn: 0 },
     spine,
     bow: (lean) => bend(spine, lean, -lean),
     ...atRest(),
