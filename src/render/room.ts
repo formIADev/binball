@@ -77,7 +77,8 @@ export function buildRoom({ scene, shadows }: Stage): void {
 
   plant(kit.at([-4.95, 0, 4.4]), m, 2, 1.15);
   plant(kit.at([-4.85, 0, -1.9]), m, 4, 1.35);
-  plant(kit.at([4.95, 0, -0.35]), m, 6, 1.25);
+  // Plus près de z = 0, un receveur la traverserait : à 6 joueurs, l'un d'eux se tient juste devant ce mur.
+  plant(kit.at([4.95, 0, -1.9]), m, 6, 1.25);
   roomLamps(kit);
 
   const lights = [m.bulb, m.shade, m.neon, m.screens];

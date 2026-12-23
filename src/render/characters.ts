@@ -108,6 +108,8 @@ const LOOKS: readonly Look[] = [
     ? { model: 'realistic' }
     : { model: 'women', parts: ['bun-head', 'dress-body', 'dress-legs', 'pumps-feet'], skin: '#f3d2b5', hair: '#d8b25e' },
   { model: 'men', parts: ['bearded-head', 'suit-body', 'suit-legs', 'suit-feet'], skin: '#5f3d2a', hair: '#1d1a1a' },
+  { model: 'men', parts: ['short-hair-head', 'tshirt-body', 'jeans-legs', 'sneakers-feet'], skin: '#f3cdb0', hair: '#a8502a' },
+  { model: 'women', parts: ['bun-head', 'tshirt-body', 'trousers-legs', 'shoes-feet'], skin: '#c68d62', hair: '#2a1a14' },
 ];
 
 /** Couleur de chaque matériau des modèles, d'après son nom. */
@@ -136,16 +138,23 @@ export interface CharactersView {
   /** Frappe le ballon, qui se trouve en `ball`. */
   swing(playerId: number, touch: Touch, ball: Vec3): void;
   react(mood: 'joy' | 'dismay'): void;
+  /** Oublie les gestes en cours, pour une nouvelle partie. */
+  reset(): void;
+  /** Les personnages au-delà de `positions` sont cachés. */
   update(state: GameState, positions: readonly Vec3[], seconds: number): void;
 }
 
-interface Rig {
+interface Rig extends Motion {
   root: TransformNode;
   build: Build;
   /** Le modèle dans `root`, décalé pendant la frappe. */
   body: TransformNode;
   poser: Poser;
   spine: { node: TransformNode; bend: number; head: boolean }[];
+}
+
+/** Ce qui évolue au fil du jeu. */
+interface Motion {
   /** Vitesse lissée, dans le repère du joueur. Null avant la première image. */
   velocity: Offset | null;
   stride: number;
@@ -161,6 +170,16 @@ interface Rig {
   plant: { x: number; z: number } | null;
 }
 
+const atRest = (): Motion => ({
+  velocity: null,
+  stride: 0,
+  sinceKick: Infinity,
+  kick: { progress: 0, weight: 0 },
+  reach: { touch: 'foot', ball: { x: 0, y: 0, z: 0 }, progress: 0, under: 0, released: true, striking: false },
+  plant: null,
+});
+
+/** `count` : le plus grand nombre de joueurs possible. `update` n'en montre que ce qu'il faut. */
 export async function buildCharacters(stage: Stage, count: number): Promise<CharactersView> {
   const looks = Array.from({ length: count }, (_, id) => LOOKS[id % LOOKS.length]!);
   const models = new Map<Look['model'], AssetContainer>();
@@ -187,6 +206,10 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
       mood = next;
       sinceMood = 0;
     },
+    reset() {
+      sinceMood = Infinity;
+      for (const rig of rigs) Object.assign(rig, atRest());
+    },
     update(state, positions, seconds) {
       clock += seconds;
       sinceMood += seconds;
@@ -197,6 +220,7 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
 
       rigs.forEach((rig, id) => {
         const spot = positions[id];
+        rig.root.setEnabled(spot !== undefined);
         if (!spot) return;
         const { poser } = rig;
         rig.sinceKick += seconds;
@@ -451,11 +475,6 @@ function buildRig({ scene, cast }: Stage, model: AssetContainer, look: Look, id:
     body,
     poser,
     spine,
-    velocity: null,
-    stride: 0,
-    sinceKick: Infinity,
-    kick: { progress: 0, weight: 0 },
-    reach: { touch: 'foot', ball: { x: 0, y: 0, z: 0 }, progress: 0, under: 0, released: true, striking: false },
-    plant: null,
+    ...atRest(),
   };
 }

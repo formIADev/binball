@@ -21,7 +21,7 @@ interface Framing {
 }
 
 const LANDSCAPE_FOV = 0.78;
-/** En dessous de ce format, on fixe le champ horizontal pour garder les 5 joueurs à l'écran. */
+/** En dessous de ce format, on fixe le champ horizontal pour garder tous les joueurs à l'écran. */
 const MIN_ASPECT = 1.65;
 
 /** Réactivité des mouvements, en 1/s : plus c'est grand, plus la caméra est nerveuse. */
@@ -49,11 +49,15 @@ const STRONG_PUNCH = 0.14;
 
 const CENTER: Vec3 = { x: 0, y: PLAY.kickHeight, z: 0 };
 
+/** À plus de 5, les joueurs du premier plan sont plus près : la caméra recule d'autant, pour garder leurs pieds dans l'image. */
+const FRONT_ROW = -0.81 * PLAY.circleRadius;
+const stepBack = ({ players }: GameState) => 1.3 * Math.max(0, FRONT_ROW - Math.min(...players.map(({ home }) => home.z)));
+
 /**
  * Plan de jeu : glisse vers l'action sans jamais sortir un joueur du cadre. La caméra
  * reste du même côté de la pièce, pour que la gauche et la droite ne s'inversent pas.
  */
-function followFraming(ball: Vec3, player: Vec3): Framing {
+function followFraming(ball: Vec3, player: Vec3, back = 0): Framing {
   let x = (ball.x + player.x) / 2;
   let z = (ball.z + player.z) / 2;
   // Un ballon perdu peut rouler jusqu'aux murs : ne pas l'y suivre.
@@ -61,7 +65,7 @@ function followFraming(ball: Vec3, player: Vec3): Framing {
   x *= scale;
   z *= scale;
   return {
-    position: { x: 0.3 * x, y: 4.4, z: -7.6 + 0.18 * z },
+    position: { x: 0.3 * x, y: 4.4, z: -7.6 - back + 0.18 * z },
     target: { x: 0.24 * x, y: 0.75 + 0.1 * (ball.y - PLAY.kickHeight), z: -0.4 + 0.12 * z },
   };
 }
@@ -148,8 +152,8 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
       const leaving = state.phase === 'pause' && (state.resumeTick - state.tick) * DT < SUPER_LEAVE_SECONDS;
       const blast = leaving ? null : superFraming(state);
       const framing = calm.matches
-        ? start
-        : blast ?? (onBin ? shotFraming(ball) : followFraming(ball, state.players[state.active]!.p));
+        ? followFraming(CENTER, CENTER, stepBack(state))
+        : blast ?? (onBin ? shotFraming(ball) : followFraming(ball, state.players[state.active]!.p, stepBack(state)));
       // Le retour après un tir garde le rythme rapide jusqu'au service suivant.
       const rate = onBin || blast || state.phase === 'pause' ? SHOT_RATE : FOLLOW_RATE;
       position.follow(framing.position, rate, seconds);

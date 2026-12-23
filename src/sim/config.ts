@@ -11,12 +11,14 @@ export const TICK_RATE = 120;
 export const DT = 1 / TICK_RATE;
 
 /**
- * Vitesse du jeu. Les trajectoires restent identiques, elles sont parcourues plus
+ * Vitesse du jeu, à laquelle s'ajoute celle choisie pour la partie (`SPEEDS` dans `game/settings.ts`),
+ * qui n'accélère que l'écoulement du temps. Les trajectoires restent identiques, elles sont parcourues plus
  * vite : les vitesses suivent ce facteur, la gravité son carré, les durées son inverse.
  * `TIMING` n'en dépend pas, car les réflexes du joueur, eux, n'accélèrent pas.
  */
 export const GAME_SPEED = 1.3;
 
+/** Nombre de joueurs par défaut. Il se choisit au lancement d'une partie. */
 export const PLAYER_COUNT = 5;
 export const GRAVITY = 6 * GAME_SPEED ** 2;
 

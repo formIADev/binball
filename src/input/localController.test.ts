@@ -172,4 +172,39 @@ describe('charge d’une passe', () => {
     key('keyup', 'Space');
     expect(passes()).toEqual([]);
   });
+
+  it('suit la vitesse du jeu : la même durée d’appui charge plus vite dans une partie rapide', () => {
+    controller.listen(true, 1.2);
+    key('keydown', 'Space');
+    // Le jeu avance de 1,2 fois le temps réel.
+    for (let i = 0; i < Math.round(middle / DT); i++) step(state, []);
+    now += (middle / 1.2) * 1000;
+    expect(controller.charge(state, now)).toBeCloseTo(0.5, 1);
+  });
+
+  it('menu ouvert, ignore les touches, laisse le navigateur s’en servir et oublie la passe en charge', () => {
+    key('keydown', 'Space');
+    wait(0.3);
+    controller.listen(false);
+    expect(controller.charge(state, now)).toBeNull();
+    key('keyup', 'Space');
+    const enter = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Enter' });
+    page.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    controller.listen(true);
+    expect(passes()).toEqual([]);
+  });
+
+  it('à 4 joueurs, les flèches parcourent les coéquipiers de gauche à droite de l’écran', () => {
+    state = createGame(1, 4);
+    state.active = 3;
+    controller.sync(state);
+    while (controller.target !== 0) key('keydown', 'ArrowRight');
+    const visited = [1, 2, 3].map(() => {
+      key('keydown', 'ArrowRight');
+      return controller.target;
+    });
+    // Au fond à droite, puis devant à droite, plus près du bord, et retour devant à gauche.
+    expect(visited).toEqual([2, 1, 0]);
+  });
 });

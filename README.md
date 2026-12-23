@@ -1,6 +1,6 @@
 # Binball
 
-Un jeu de foot de bureau : cinq collègues autour d'une poubelle se passent le ballon au pied, sans qu'il touche le sol, puis tentent de le mettre dedans.
+Un jeu de foot de bureau : des collègues autour d'une poubelle se passent le ballon au pied, sans qu'il touche le sol, puis tentent de le mettre dedans.
 
 TypeScript, [Babylon.js](https://www.babylonjs.com/) et Vite.
 
@@ -22,7 +22,17 @@ pnpm dev
 
 ## Jouer
 
-Tu contrôles les cinq joueurs à tour de rôle : dès qu'une passe part, tu prends la main sur le receveur.
+Le menu d'intro propose **Nouvelle partie**, avec trois réglages :
+
+| Réglage | Choix | Par défaut |
+|---|---|---|
+| Nombre de joueurs, au total | 3 à 7 | 5 |
+| Lieu | Le bureau | Le bureau |
+| Vitesse du jeu | Lente (× 0,75), normale, rapide (× 1,2) | Normale |
+
+En cours de partie, Échap ouvre le menu et met le jeu en pause.
+
+Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu prends la main sur le receveur.
 
 | Action | Clavier | Souris |
 |---|---|---|
@@ -79,6 +89,7 @@ Tu contrôles les cinq joueurs à tour de rôle : dès qu'une passe part, tu pre
 - `src/sim/config.ts` : tous les réglages de gameplay.
 - `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`.
 - `src/sim/superShot.ts` : le super-tir, de l'élan à l'impact. Vitesse, élan et part d'esquives sont réglés par `SUPER` dans `config.ts`.
+- `src/game/settings.ts` : les réglages d'une nouvelle partie et leurs valeurs par défaut. La vitesse n'accélère que l'écoulement du temps, dans `main.ts` : la simulation n'en sait rien.
 - `src/render/` : scène Babylon.
   - Personnages (`characters.ts`) : modèles 3D animés. Leurs animations sont lues image par image (`pose.ts`) d'après l'état du jeu, et la frappe suit le tick de contact (`kick.ts`). Les jambes sont ensuite pliées par le calcul pour que le pied ou la cuisse rencontre le ballon là où il est, pied d'appui planté. Les gestes spéciaux sont dans `specials.ts`, les poses du super-tir dans `superShot.ts`.
   - Feu du super-tir (`fire.ts`) : flammes, traîne, onde de choc et étincelles. Les traits de vitesse sont dans `src/ui/speedLines.ts`.
@@ -87,4 +98,4 @@ Tu contrôles les cinq joueurs à tour de rôle : dès qu'une passe part, tu pre
   - La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
 - `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`. Essai réaliste : personnage de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; textures de [Poly Haven](https://polyhaven.com), CC0, détaillées dans `src/assets/textures/CREDITS.md`.
 - `src/input/` : clavier et souris, traduits en commandes.
-- `src/ui/` : affichage du score.
+- `src/ui/` : affichage du score (`hud.ts`) et menu (`menu.ts`).

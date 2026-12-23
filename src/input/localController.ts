@@ -11,6 +11,11 @@ type Press =
 type ServeMove = 'roll' | 'lift';
 
 export interface LocalController {
+  /**
+   * Écoute ou ignore clavier et souris, et oublie ce qui était en cours. `speed` est la vitesse
+   * du jeu : la charge d'une passe la suit, comme tout le reste.
+   */
+  listen(active: boolean, speed?: number): void;
   /** Coéquipier visé pour le prochain appui. */
   readonly target: number;
   /** Type de passe choisi, selon la touche maintenue. Gardé pendant la charge si elle est relâchée. */
@@ -41,10 +46,11 @@ const isServing = (state: GameState | null) => state?.phase === 'service' && (st
 /**
  * Puissance d'une passe tenue de `since` à `until`. La charge repart de zéro quand le ballon
  * part : une touche gardée enfoncée depuis plus longtemps ne donne pas d'avance.
+ * `speed` convertit ce temps réel en temps de jeu.
  */
-function powerOf(state: GameState, since: number, until: number): number {
+function powerOf(state: GameState, since: number, until: number, speed: number): number {
   const available = state.flight ? (state.tick - state.flight.startTick) * DT : 0;
-  const held = Math.min(available, (until - since) / 1000);
+  const held = Math.min(available, ((until - since) / 1000) * speed);
   const { tapSeconds, fullSeconds } = PASS_POWER;
   return Math.min(1, Math.max(0, (held - tapSeconds) / (fullSeconds - tapSeconds)));
 }
@@ -59,6 +65,8 @@ export function createLocalController(
 ): LocalController {
   const presses: Press[] = [];
   let latest: GameState | null = null;
+  let active = true;
+  let gameSpeed = 1;
   let target = -1;
   /** Touches de type maintenues, la plus récente en dernier. */
   const held = new Set<string>();
@@ -86,7 +94,9 @@ export function createLocalController(
   /** Passe au coéquipier suivant dans le sens de la flèche, tel qu'on le voit à l'écran. */
   function moveAim(state: GameState, direction: -1 | 1): void {
     pointer = null;
-    const ordered = teammates(state).sort((a, b) => state.players[a]!.home.x - state.players[b]!.home.x);
+    // À nombre pair, les joueurs sont alignés deux à deux : à l'écran, le plus proche paraît plus à l'extérieur.
+    const across = (id: number) => state.players[id]!.home.x * (1 - 0.01 * state.players[id]!.home.z);
+    const ordered = teammates(state).sort((a, b) => across(a) - across(b));
     const next = ordered.indexOf(target) + direction + ordered.length;
     target = ordered[next % ordered.length]!;
   }
@@ -119,7 +129,7 @@ export function createLocalController(
     const playerId = state.active;
     switch (press.kind) {
       case 'pass':
-        return { playerId, kind: 'pass', target, style: press.style, power: powerOf(state, press.since, press.time) };
+        return { playerId, kind: 'pass', target, style: press.style, power: powerOf(state, press.since, press.time, gameSpeed) };
       case 'super':
         return { playerId, kind: 'super', target };
       default:
@@ -127,7 +137,14 @@ export function createLocalController(
     }
   }
 
+  function releaseAll(): void {
+    held.clear();
+    charging = null;
+    rolling = false;
+  }
+
   window.addEventListener('keydown', (event) => {
+    if (!active) return;
     // Laisse au navigateur ses raccourcis (Ctrl+S, Ctrl+D…).
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const style = STYLE_KEYS[event.code];
@@ -162,11 +179,7 @@ export function createLocalController(
     held.delete(event.code);
     releasePass(event, event.code);
   });
-  window.addEventListener('blur', () => {
-    held.clear();
-    charging = null;
-    rolling = false;
-  });
+  window.addEventListener('blur', releaseAll);
 
   const point = (event: MouseEvent) => {
     const bounds = surface.getBoundingClientRect();
@@ -193,6 +206,12 @@ export function createLocalController(
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
 
   return {
+    listen(next, speed = gameSpeed) {
+      active = next;
+      gameSpeed = speed;
+      releaseAll();
+      presses.length = 0;
+    },
     get target() {
       return target;
     },
@@ -201,7 +220,7 @@ export function createLocalController(
     },
     charge(state, now) {
       const ready = state.phase === 'rally' && !state.attemptUsed;
-      return charging && ready ? powerOf(state, charging.since, now) : null;
+      return charging && ready ? powerOf(state, charging.since, now, gameSpeed) : null;
     },
     sync(state) {
       latest = state;

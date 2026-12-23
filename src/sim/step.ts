@@ -11,10 +11,10 @@ const RIM_EVENT_SPEED = 0.4;
 const ROLL_TICKS = Math.round(SERVICE.rollSeconds * TICK_RATE);
 const SCOOP_TICKS = Math.round(SERVICE.scoopSeconds * TICK_RATE);
 
-export function createGame(seed: number): GameState {
-  const players: Player[] = Array.from({ length: PLAYER_COUNT }, (_, i) => {
+export function createGame(seed: number, playerCount: number = PLAYER_COUNT): GameState {
+  const players: Player[] = Array.from({ length: playerCount }, (_, i) => {
     // Pas de joueur dans l'axe de la caméra (z négatif) : de dos, il cacherait le ballon.
-    const angle = -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / PLAYER_COUNT;
+    const angle = -Math.PI / 2 + ((i - 0.5) * 2 * Math.PI) / playerCount;
     const home = { x: PLAY.circleRadius * Math.cos(angle), y: 0, z: PLAY.circleRadius * Math.sin(angle) };
     return { home, p: { ...home }, v: { x: 0, y: 0, z: 0 } };
   });
