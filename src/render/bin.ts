@@ -18,7 +18,7 @@ export interface BinLook {
 
 export const BIN_LOOKS = {
   beige: { shell: '#e8dfd2', rim: '#ffffff', base: '#8d8478', bag: false },
-  green: { shell: '#8fc441', rim: '#ffffff', base: '#dfe5da', bag: true },
+  green: { shell: '#b4d873', rim: '#ffffff', base: '#dfe5da', bag: true },
 } as const satisfies Record<string, BinLook>;
 
 export interface BinView {

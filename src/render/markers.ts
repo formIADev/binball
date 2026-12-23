@@ -74,6 +74,8 @@ export function buildMarkers({ scene }: Stage): MarkersView {
     mesh.rotation.x = Math.PI / 2;
     mesh.bakeCurrentTransformIntoVertices();
     mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    // Par-dessus le décor : un meuble du premier plan ne doit jamais cacher le timing.
+    mesh.renderingGroupId = 1;
   }
 
   let clock = 0;

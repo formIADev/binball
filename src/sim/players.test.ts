@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COUNTS, SPEEDS } from '../game/settings';
+import { resolveCollisions } from './collisions';
 import { BALL, BIN, DT, PASS_POWER, PASSES, PLAY, ROOM, TICK_RATE, TIMING } from './config';
+import { HALLWAY, HALLWAY_FIELD, OPEN_FIELD } from './field';
 import { nextRandom } from './rng';
 import { createGame, step } from './step';
 import { kickOff } from './testing';
@@ -27,23 +29,31 @@ function strike(state: GameState, command: Strike): GameEvent[] {
   return events;
 }
 
-describe.each(PLAYER_COUNTS)('à %i joueurs', (count) => {
+const fields = [['au bureau', OPEN_FIELD], ['dans le couloir', HALLWAY_FIELD]] as const;
+const cases = fields.flatMap(([name, field]) => PLAYER_COUNTS.map((count) => [name, count, field] as const));
+
+describe.each(cases)('%s, à %i joueurs', (_name, count, field) => {
   const ids = Array.from({ length: count }, (_, id) => id);
   const pairs = ids.flatMap((from) => ids.filter((to) => to !== from).map((to) => [from, to] as const));
 
   it('répartit les joueurs autour de la poubelle, sans cacher le ballon à la caméra', () => {
-    const { players } = createGame(1, count);
+    const { players } = createGame(1, count, field);
     expect(players).toHaveLength(count);
     for (const { home } of players) {
       expect(Math.hypot(home.x, home.z)).toBeCloseTo(PLAY.circleRadius);
       if (home.z < 0) expect(Math.abs(home.x)).toBeGreaterThan(1);
+      // Ni dans un meuble, ni collé contre lui.
+      for (const { min, max } of field.obstacles) {
+        const gap = Math.hypot(Math.max(min.x - home.x, 0, home.x - max.x), Math.max(min.z - home.z, 0, home.z - max.z));
+        expect(gap).toBeGreaterThan(0.3);
+      }
     }
   });
 
   it('chaque passe arrive, d’un joueur à n’importe quel autre, sans toucher la poubelle ni le plafond', () => {
     for (const [from, to] of pairs) {
       for (const style of styles) {
-        const state = createGame(from * count + to, count);
+        const state = createGame(from * count + to, count, field);
         state.active = from;
         kickOff(state, to, style);
         let highest = 0;
@@ -59,7 +69,7 @@ describe.each(PLAYER_COUNTS)('à %i joueurs', (count) => {
 
   it('un tir parfait marque depuis chaque place', () => {
     for (const shooter of ids) {
-      const state = createGame(7, count);
+      const state = createGame(7, count, field);
       state.active = (shooter + 1) % count;
       kickOff(state, shooter);
       strike(state, { playerId: shooter, kind: 'shot' });
@@ -70,7 +80,7 @@ describe.each(PLAYER_COUNTS)('à %i joueurs', (count) => {
   it('un super-tir ne finit jamais dans la poubelle, et la cible reste dans la pièce', () => {
     for (const [shooter, target] of pairs) {
       for (let seed = 0; seed < 6; seed++) {
-        const state = createGame(seed, count);
+        const state = createGame(seed, count, field);
         state.active = (shooter + 1) % count;
         kickOff(state, shooter);
         strike(state, { playerId: shooter, kind: 'super', target });
@@ -88,7 +98,7 @@ describe.each(PLAYER_COUNTS)('à %i joueurs', (count) => {
 
   it('une longue suite de bonnes passes reste jouable', () => {
     const dice = { rng: 42 };
-    const state = createGame(3, count);
+    const state = createGame(3, count, field);
     let missed = 0;
     const passes = 600;
     kickOff(state, (state.active + 1) % count);
@@ -121,4 +131,28 @@ it('laisse le temps de réagir à l’anneau, même en vitesse rapide', () => {
     }
   }
   expect(shortest).toBeGreaterThan(0.18);
+});
+
+describe('meubles', () => {
+  const { counter } = HALLWAY;
+  const over = (counter.min.x + counter.max.x) / 2;
+
+  it('un ballon qui tombe sur le comptoir est perdu, et rebondit dessus', () => {
+    const ball = { p: { x: over, y: counter.max.y + BALL.radius - 0.02, z: 2 }, v: { x: 0, y: -3, z: 0 } };
+    expect(resolveCollisions(ball, BALL.wallBounce, [counter]).floor).toBe(true);
+    expect(ball.p.y).toBeCloseTo(counter.max.y + BALL.radius);
+    expect(ball.v.y).toBeGreaterThan(0);
+  });
+
+  it('de côté, le ballon rebondit sans être perdu', () => {
+    const ball = { p: { x: counter.max.x + 0.05, y: 0.5, z: 2 }, v: { x: -4, y: 0, z: 0 } };
+    expect(resolveCollisions(ball, BALL.wallBounce, [counter]).floor).toBe(false);
+    expect(ball.v.x).toBeGreaterThan(0);
+  });
+
+  it('un ballon entré dans un meuble en ressort', () => {
+    const ball = { p: { x: counter.max.x - 0.05, y: 0.5, z: 2 }, v: { x: -4, y: 0, z: 0 } };
+    resolveCollisions(ball, BALL.wallBounce, [counter]);
+    expect(ball.p.x).toBeCloseTo(counter.max.x + BALL.radius);
+  });
 });

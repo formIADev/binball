@@ -77,19 +77,19 @@ export const ATMOSPHERE = REALISTIC ? NEUTRAL : STYLIZED;
 
 /** Lumière blanche de bureaux en journée, réchauffée sous le comptoir. */
 export const RECEPTION_ATMOSPHERE: Atmosphere = {
-  ambient: { color: '#f3f5fc', ground: '#b5b0aa', intensity: 0.85 },
+  ambient: { color: '#f3f5fc', ground: '#dcd5ca', intensity: 0.86 },
   ceiling: { color: '#fff5e8', intensity: 2.2 },
   front: { color: '#fff1e2', intensity: 1.3 },
   back: { color: '#d5e2ff', intensity: 1.2 },
   lamps: [
-    { color: '#ff9d45', intensity: 5, range: 3.2, position: [-4.1, 0.75, 3.3] },
-    { color: '#f1f6ff', intensity: 5, range: 6, position: [-0.9, 2.9, 3.9] },
-    { color: '#fff3e2', intensity: 4, range: 6, position: [3.6, 2.9, 2.6] },
+    { color: '#ffb066', intensity: 7, range: 4, position: [-0.7, 0.6, 2.4] },
+    { color: '#f1f6ff', intensity: 5, range: 6, position: [-0.2, 2.6, 2] },
+    { color: '#fff3e2', intensity: 4, range: 6, position: [-3.4, 2.6, 1.2] },
   ],
   wall: '#e4e4e2',
   sideWall: '#e4e4e2',
   floorReflection: 0,
-  exposure: 1.12,
-  contrast: 1.15,
+  exposure: 1.03,
+  contrast: 1.1,
   vignette: [0.05, 0.05, 0.06],
 };

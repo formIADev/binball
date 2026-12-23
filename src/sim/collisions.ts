@@ -1,7 +1,9 @@
 import { BALL, BIN, BODY, ROOM } from './config';
+import type { Obstacle } from './field';
 import type { Ball, Player, Vec3 } from './types';
 
 export interface Contacts {
+  /** Le sol, ou le dessus d'un meuble : dans les deux cas, le ballon est perdu. */
   floor: boolean;
   /** Vitesse d'impact sur la poubelle, 0 sans contact. */
   binSpeed: number;
@@ -27,11 +29,12 @@ export function enteredBin(before: Vec3, after: Vec3): boolean {
 }
 
 /** Replace le ballon hors des obstacles et le fait rebondir. */
-export function resolveCollisions(ball: Ball, wallBounce: number = BALL.wallBounce): Contacts {
+export function resolveCollisions(ball: Ball, wallBounce: number = BALL.wallBounce, obstacles: readonly Obstacle[] = []): Contacts {
   const inside = isInsideBin(ball.p);
   const binSpeed = collideBinShell(ball, inside ? BALL.insideBinBounce : BALL.rimBounce);
   collideRoom(ball, wallBounce);
-  return { floor: collideGround(ball, inside), binSpeed };
+  const landed = obstacles.map((obstacle) => collideObstacle(ball, obstacle)).includes(true);
+  return { floor: collideGround(ball, inside) || landed, binSpeed };
 }
 
 /** Axe du corps, au sol : il se tient en retrait de son point de frappe. */
@@ -68,6 +71,35 @@ function collideGround(ball: Ball, inside: boolean): boolean {
     v.z *= BALL.floorGrip;
   }
   return !inside;
+}
+
+/** Repousse le ballon hors d'un meuble. Vrai s'il est tombé dessus. */
+function collideObstacle({ p, v }: Ball, { min, max }: Obstacle): boolean {
+  const axes = ['x', 'y', 'z'] as const;
+  const near = { x: 0, y: 0, z: 0 };
+  for (const axis of axes) near[axis] = Math.min(max[axis], Math.max(min[axis], p[axis]));
+  const n = { x: p.x - near.x, y: p.y - near.y, z: p.z - near.z };
+  let depth = BALL.radius - Math.hypot(n.x, n.y, n.z);
+  if (depth <= 0) return false;
+  if (depth < BALL.radius) {
+    for (const axis of axes) n[axis] /= BALL.radius - depth;
+  } else {
+    // Centre déjà à l'intérieur : il ressort par la face la plus proche, jamais par le dessous.
+    const faces = [
+      ['x', -1, p.x - min.x], ['x', 1, max.x - p.x],
+      ['z', -1, p.z - min.z], ['z', 1, max.z - p.z],
+      ['y', 1, max.y - p.y],
+    ] as const;
+    const [axis, side, gap] = faces.reduce((best, face) => (face[2] < best[2] ? face : best));
+    n[axis] = side;
+    depth = BALL.radius + gap;
+  }
+  const approach = -(v.x * n.x + v.y * n.y + v.z * n.z);
+  for (const axis of axes) {
+    p[axis] += n[axis] * depth;
+    if (approach > 0) v[axis] += n[axis] * approach * (1 + BALL.floorBounce);
+  }
+  return n.y > 0.7;
 }
 
 function collideRoom({ p, v }: Ball, wallBounce: number): void {

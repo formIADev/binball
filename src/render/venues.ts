@@ -8,22 +8,28 @@ import { ATMOSPHERE, RECEPTION_ATMOSPHERE, type Atmosphere } from './realism';
 import { buildReception } from './reception';
 import { buildRoom } from './room';
 import type { Stage } from './scene';
+import { HALLWAY_FIELD, OPEN_FIELD, type Field } from '../sim/field';
+import { HALLWAY_VIEW, HIGH_VIEW, type View } from './camera';
 
-/** Tout ce qui change d'un lieu à l'autre. La salle garde partout les dimensions de la simulation (`ROOM`). */
-interface VenuePlan {
+/** Tout ce qui change d'un lieu à l'autre. La salle garde partout les murs de la simulation (`ROOM`). */
+export interface VenuePlan {
   build(stage: Stage, materials: Materials): void;
   atmosphere: Atmosphere;
   bin: BinLook;
+  field: Field;
+  view: View;
+  /** Voir `LocalController.listen`. */
+  foreshortening: number;
 }
 
 const PLANS: Record<Venue, VenuePlan> = {
-  office: { build: buildRoom, atmosphere: ATMOSPHERE, bin: BIN_LOOKS.beige },
-  reception: { build: buildReception, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green },
+  office: { build: buildRoom, atmosphere: ATMOSPHERE, bin: BIN_LOOKS.beige, field: OPEN_FIELD, view: HIGH_VIEW, foreshortening: 0.01 },
+  reception: { build: buildReception, atmosphere: RECEPTION_ATMOSPHERE, bin: BIN_LOOKS.green, field: HALLWAY_FIELD, view: HALLWAY_VIEW, foreshortening: 0.18 },
 };
 
 export interface Venues {
   /** Change de décor. Le premier affichage d'un lieu le construit, ce qui prend un moment. */
-  show(venue: Venue): Promise<void>;
+  show(venue: Venue): Promise<VenuePlan>;
 }
 
 export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venues {
@@ -33,7 +39,8 @@ export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venu
 
   return {
     async show(venue) {
-      const { build, atmosphere, bin: look } = PLANS[venue];
+      const plan = PLANS[venue];
+      const { build, atmosphere, bin: look } = plan;
       for (const { meshes } of built.values()) for (const mesh of meshes) mesh.setEnabled(false);
       stage.illuminate(atmosphere);
       effects.adjust(atmosphere);
@@ -50,6 +57,7 @@ export function createVenues(stage: Stage, bin: BinView, effects: Effects): Venu
       place.reflections ??= await photograph(stage, place.meshes);
       scene.environmentTexture = place.reflections;
       await scene.whenReadyAsync();
+      return plan;
     },
   };
 }

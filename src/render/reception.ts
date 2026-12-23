@@ -4,182 +4,269 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Scene } from '@babylonjs/core/scene';
 import { ROOM } from '../sim/config';
-import { chair, poster, succulent, type Materials } from './furniture';
+import { HALLWAY, type Obstacle } from '../sim/field';
+import { chair, type Materials } from './furniture';
 import { light, surface } from './palette';
 import type { Stage } from './scene';
-import { createKit, type Kit } from './shapes';
+import { createKit, type Kit, type Triple } from './shapes';
 import { carpet, painted, relief, speckle, tile } from './textures';
 
-/** Sol et murs prolongés vers la caméra, comme au bureau. */
-const FRONT_OVERHANG = 5;
-/** Plus haut que ce que voit la caméra. */
-const WALL_HEIGHT = 8;
-/** Renfoncement du couloir, dans le mur du fond. */
-const HALL = { left: -1.9, right: 0.1, top: 2.2, depth: 0.7 } as const;
+/** La pièce se prolonge derrière la caméra. */
+const NEAR = -10;
+/** Bord des trois plafonds : blanc à gauche, à lames au-dessus du couloir, noir à droite. */
+const CEILING = { left: -1.3, right: 0.95, soffit: 3.36, slats: 3.44, tiles: 3.42 } as const;
+/** Au-dessus de tout ce qui se voit. */
+const TOP = 3.9;
+/** Fond du couloir, derrière le mur du fond de la pièce. */
+const HALL = { left: -1.25, right: 0.95, top: 2.62, end: 7 } as const;
 const CARPET_METERS = 2;
-/** Cercle de ruban adhésif : il joue le rôle du tapis du bureau. */
-const TAPE_RADIUS = 2.4;
 
-const WHITE = '#e3e3e1';
-const GREY = '#a3a5a8';
+const WHITE = '#e6e5e2';
+const GREY = '#b9b7b2';
 const BLACK = '#1d1e22';
-const OAK = '#c98a45';
+const OAK = '#e0a458';
+
+interface Paints {
+  /** Murs et plafonds : ils reçoivent les ombres mais n'en portent pas. */
+  wall: PBRMaterial;
+  strip: PBRMaterial;
+  cove: PBRMaterial;
+  warm: PBRMaterial;
+  exit: PBRMaterial;
+}
 
 /**
- * L'accueil d'une entreprise, en plein jour : comptoir à lattes éclairé par-dessous, moquette
- * grise et néons. Le mobilier reste hors de portée des receveurs, de 3 à 7 joueurs.
+ * L'accueil, d'après photos : on regarde le long d'un couloir de 1,85 m, entre un comptoir à lattes
+ * et une table de verre, sous un plafond à lames. L'encombrement des meubles qui bordent le passage
+ * vient de `HALLWAY`, que la simulation utilise aussi. Seul le plafond est plus haut qu'en vrai,
+ * pour que les passes en cloche tiennent dessous.
  */
 export function buildReception({ scene, shadows }: Stage, m: Materials): void {
-  const { halfX, halfZ } = ROOM;
   const { kit, finish } = createKit(scene);
-  const glow = {
-    strip: light(scene, '#f4f8ff', 3.2),
+  const wall = surface(scene, '#ffffff', { roughness: 0.95 });
+  wall.name = 'paint';
+  const paints: Paints = {
+    wall,
+    strip: light(scene, '#f7f9ff', 2.6),
+    cove: light(scene, '#ffe6cf', 1.25),
     warm: light(scene, '#ffb45e', 2.4),
-    exit: light(scene, '#35e08a', 1.6),
+    exit: light(scene, '#35e0a0', 1.6),
   };
 
-  // À part : ces surfaces ne portent pas d'ombre, qui rayerait les murs juste dessous.
-  const paint = surface(scene, '#ffffff', { roughness: 0.9 });
-  paint.name = 'paint';
+  buildWalls(kit, m, paints);
+  buildCeilings(kit, m, paints);
+  buildHall(kit, m, paints);
+  nook(kit, m, paints);
+  counter(kit, m, paints);
+  block(kit, m);
 
-  buildShell(kit, m, glow, paint);
-  counter(kit.at([-halfX, 0, 0]), m, glow);
+  cabinet(kit, m);
+  shellChair(kit.at([1.85, 0, 2.75], [0, 0.5, 0]), m);
+  pedalBin(kit.at([1.62, 0, 1.5]), m);
+  coatStand(kit.at([2.15, 0, 4.45]), m);
+  lounge(kit, m);
+  table(kit, m);
+  chair(kit.at([1.98, 0, 0.12], [0, 2.4, 0]), m, '#c9cdd1');
 
-  // Mur du fond, du couloir vers la droite
-  cabinet(kit.at([1.25, 0, halfZ - 0.3]), m);
-  pedalBin(kit.at([2.35, 0, halfZ - 0.3]), m);
-  coatStand(kit.at([2.95, 0, halfZ - 0.42]), m);
-  sofa(kit.at([4.35, 0, halfZ - 0.45]), m);
-
-  // Mur de droite
-  table(kit.at([halfX - 0.55, 0, 2.75]), m);
-  chair(kit.at([halfX - 1.05, 0, 3.75], [0, 2.7, 0]), m, '#d5d8dc');
-  const rightWall = kit.at([halfX, 0, 0], [0, Math.PI / 2, 0]);
-  extinguisher(rightWall.at([-1.15, 0, 0]), m);
-  poster(rightWall.at([0.35, 1.85, -0.02]), m, 1, 1.05);
-
-  const lights = Object.values(glow);
+  const flat = Object.values(paints);
   for (const mesh of finish()) {
-    if (mesh.material !== paint && !lights.includes(mesh.material as (typeof lights)[number])) shadows.addShadowCaster(mesh);
+    if (!flat.includes(mesh.material as PBRMaterial)) shadows.addShadowCaster(mesh);
   }
   buildFloor(scene);
 }
 
-type Lights = Record<'strip' | 'warm' | 'exit', ReturnType<typeof light>>;
+/** Boîte donnée par ses bords plutôt que par son centre. */
+function slab(kit: Kit, material: PBRMaterial, hex: string, [x0, x1]: Span, [y0, y1]: Span, [z0, z1]: Span, radius = 0.004): void {
+  kit.box(material, hex, [x1 - x0, y1 - y0, z1 - z0], [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], radius);
+}
+type Span = readonly [number, number];
 
-function buildShell(kit: Kit, m: Materials, glow: Lights, paint: PBRMaterial): void {
-  const { halfX, halfZ } = ROOM;
-  const thick = 0.3;
-  const depth = 2 * halfZ + FRONT_OVERHANG;
-  const wall = (x0: number, x1: number, y0: number, y1: number, z: number = halfZ, hex: string = WHITE) =>
-    kit.box(paint, hex, [x1 - x0, y1 - y0, thick], [(x0 + x1) / 2, (y0 + y1) / 2, z + thick / 2], 0.002);
-  wall(-halfX - thick, HALL.left, 0, WALL_HEIGHT);
-  wall(HALL.right, halfX + thick, 0, WALL_HEIGHT);
-  wall(HALL.left, HALL.right, HALL.top, WALL_HEIGHT);
-  for (const side of [-1, 1]) {
-    kit.box(paint, WHITE, [thick, WALL_HEIGHT, depth], [side * (halfX + thick / 2), WALL_HEIGHT / 2, -FRONT_OVERHANG / 2], 0.002);
-    kit.box(m.satin, '#f1f1ef', [0.024, 0.09, depth], [side * (halfX - 0.012), 0.045, -FRONT_OVERHANG / 2], 0.006);
-  }
-  for (const [x0, x1] of [[-halfX, HALL.left], [HALL.right, halfX]] as const) {
-    kit.box(m.satin, '#f1f1ef', [x1 - x0, 0.09, 0.024], [(x0 + x1) / 2, 0.045, halfZ - 0.012], 0.006);
-  }
+/** Les côtés d'un meuble de `HALLWAY`. */
+const spans = ({ min, max }: Obstacle) => ({ x: [min.x, max.x] as Span, z: [min.z, max.z] as Span, top: max.y });
 
-  // Couloir : la porte du fond, et une pièce allumée sur le côté
-  const back = halfZ + HALL.depth;
-  const middle = (HALL.left + HALL.right) / 2;
-  wall(HALL.left - thick, HALL.right + thick, 0, HALL.top + thick, back, '#a9aaad');
-  // Un peu en retrait de la face du mur : sur le même plan, les deux scintilleraient.
-  for (const [x, hex] of [[HALL.left - thick / 2, '#8f9094'], [HALL.right + thick / 2, '#b9babd']] as const) {
-    kit.box(paint, hex, [thick, HALL.top, HALL.depth - 0.02], [x, HALL.top / 2, halfZ + HALL.depth / 2 + 0.01], 0.002);
-  }
-  const door = kit.at([middle + 0.3, 0, back]);
-  door.box(m.satin, '#c4c5c8', [1.02, 2.0, 0.03], [0, 1.0, -0.01], 0.006);
-  door.box(m.satin, '#dcdcda', [0.9, 1.92, 0.04], [0, 0.96, -0.02], 0.006);
-  door.box(m.metal, '#c9ccd2', [0.12, 0.02, 0.05], [-0.34, 1.02, -0.06], 0.008);
-  door.box(m.metal, '#8d9097', [0.26, 0.06, 0.06], [0.22, 1.86, -0.06], 0.01);
-  door.box(glow.warm, '#ffffff', [0.34, 1.9, 0.01], [-0.98, 0.95, -0.005], 0.002);
-  door.box(m.satin, '#f1f1ef', [0.05, 1.96, 0.05], [-0.78, 0.98, -0.02], 0.006);
-  kit.box(m.satin, '#f1f1ef', [0.34, 0.17, 0.05], [middle + 0.3, HALL.top - 0.12, halfZ - 0.03], 0.01);
-  kit.box(glow.exit, '#ffffff', [0.29, 0.12, 0.01], [middle + 0.3, HALL.top - 0.12, halfZ - 0.058], 0.004);
-  // Le bonhomme qui court vers la sortie, réduit à deux silhouettes claires.
-  for (const x of [-0.05, 0.06]) kit.box(glow.strip, '#ffffff', [0.03, 0.07, 0.006], [middle + 0.3 + x, HALL.top - 0.12, halfZ - 0.064], 0.003, [0, 0, -0.35]);
-
-  // Le plafond à lames et ses quatre néons redescendent au-dessus du couloir.
-  const [from, to] = [HALL.left - 0.55, HALL.right + 0.55];
-  const [low, high] = [HALL.top + 0.12, 4.6];
-  kit.box(paint, '#6d6f74', [to - from, high - low, 0.05], [middle, (low + high) / 2, halfZ - 0.025], 0.004);
-  const slats = 17;
-  for (let i = 0; i < slats; i++) {
-    const x = from + 0.06 + (i * (to - from - 0.12)) / (slats - 1);
-    if (i % 4 === 2) kit.box(glow.strip, '#ffffff', [0.06, high - low, 0.03], [x, (low + high) / 2, halfZ - 0.13], 0.01);
-    else kit.box(paint, '#a9abb0', [0.075, high - low, 0.1], [x, (low + high) / 2, halfZ - 0.09], 0.008);
-  }
-
-  // À droite, le bord du plafond noir à dalles
-  kit.box(m.matte, '#26282d', [halfX - to, 1.8, 0.06], [(halfX + to) / 2, 3.8, halfZ - 0.03], 0.004);
-  for (let x = to + 0.7; x < halfX; x += 0.7) kit.box(m.satin, '#55585f', [0.016, 1.8, 0.012], [x, 3.8, halfZ - 0.064], 0.002);
-
-  // Gorge lumineuse, au premier plan à gauche
-  kit.box(m.satin, '#f1f1ef', [0.16, 3.4, 0.34], [-halfX + 0.08, 1.7, -3.1], 0.01);
-  kit.box(glow.strip, '#ffffff', [0.03, 3.4, 0.05], [-halfX + 0.05, 1.7, -2.9], 0.008);
+/** Mur en biais, vu de dessus, de `from` à `to`. Sa face visible est du côté de la caméra. */
+function slantedWall(kit: Kit, { wall }: Paints, hex: string, [x0, z0]: Span, [x1, z1]: Span, height: number): Kit {
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const along = kit.at([x0, 0, z0], [0, -Math.atan2(z1 - z0, x1 - x0), 0]);
+  along.box(wall, hex, [length, height, 0.12], [length / 2, height / 2, 0.06], 0.002);
+  return along;
 }
 
-/** Contre le mur de gauche : un bloc blanc à main courante, puis le comptoir à lattes. x part du mur, z suit la pièce. */
-function counter(kit: Kit, m: Materials, glow: Lights): void {
-  // Bloc blanc, peu profond : un joueur se tient juste devant.
-  const block = { depth: 0.5, from: -2.3, to: 2.15, height: 0.98 };
-  const center = (block.from + block.to) / 2;
-  kit.box(m.satin, WHITE, [block.depth, block.height, block.to - block.from], [block.depth / 2, block.height / 2, center], 0.012);
-  kit.tube(m.wood, OAK, [[block.depth + 0.05, 0.78, block.from + 0.1], [block.depth + 0.05, 0.78, block.to - 0.1]], 0.036);
-  for (const z of [block.from + 0.4, center, block.to - 0.4]) kit.box(m.metal, '#b9bcc2', [0.06, 0.02, 0.03], [block.depth + 0.02, 0.77, z], 0.005);
-  for (const z of [1.55, 1.78]) {
-    const sign = kit.at([block.depth + 0.004, 0.5, z], [0, -Math.PI / 2, 0]);
-    sign.box(m.satin, '#d3302b', [0.19, 0.25, 0.006], [0, 0, 0], 0.003);
-    sign.box(m.satin, '#ffffff', [0.05, 0.12, 0.004], [-0.035, -0.02, -0.004], 0.002);
-    sign.box(m.satin, '#ffffff', [0.045, 0.1, 0.004], [0.045, 0.01, -0.004], 0.002, [0, 0, 0.5]);
+function buildWalls(kit: Kit, m: Materials, paints: Paints): void {
+  const { halfX, halfZ } = ROOM;
+  const { wall } = paints;
+  // Grand mur blanc du fond, à droite du couloir
+  slab(kit, wall, WHITE, [HALL.right, halfX + 0.3], [0, TOP], [halfZ, halfZ + 0.3]);
+  slab(kit, wall, WHITE, [halfX, halfX + 0.3], [0, TOP], [NEAR, halfZ]);
+  slab(kit, wall, WHITE, [-halfX - 0.3, -halfX], [0, TOP], [NEAR, halfZ]);
+  // Linteau au-dessus de l'entrée du couloir
+  slab(kit, wall, WHITE, [HALL.left - 0.4, HALL.right], [HALL.top, TOP], [halfZ, halfZ + 0.3]);
+  slab(kit, m.satin, '#f1f1ef', [HALL.right, halfX], [0, 0.09], [halfZ - 0.02, halfZ], 0.006);
+  slab(kit, m.satin, '#f1f1ef', [halfX - 0.02, halfX], [0, 0.09], [NEAR, halfZ], 0.006);
+}
+
+function buildCeilings(kit: Kit, m: Materials, { wall, strip }: Paints): void {
+  const { halfX, halfZ } = ROOM;
+  const { left, right, soffit, slats, tiles } = CEILING;
+
+  // À gauche : faux plafond blanc et ses spots. Sa tranche descend le long des lames.
+  slab(kit, wall, '#efeeea', [-halfX, left], [soffit, TOP], [NEAR, halfZ]);
+  for (const [x, z] of [[-1.75, 0.6], [-1.75, 2.2], [-2.6, 1.5], [-3.6, 2.4], [-2.35, 3.2], [-3.6, 0.2]] as const) {
+    kit.turned(m.satin, '#ffffff', [[0.05, soffit - 0.006], [0.066, soffit - 0.006], [0.066, soffit]], [x, 0, z], 20);
+    kit.turned(strip, '#ffffff', [[0, soffit - 0.004], [0.05, soffit - 0.004]], [x, 0, z], 20);
   }
 
-  // Posés dessus
-  biscuits(kit.at([0.25, block.height, 0.95], [0, -1.2, 0]), m);
-  const screen = kit.at([0.24, block.height, -0.75], [0, -Math.PI / 2 - 0.25, 0]);
-  screen.turned(m.satin, BLACK, [[0, 0], [0.12, 0], [0.12, 0.012], [0.02, 0.016], [0.018, 0.16], [0, 0.16]], [0, 0, 0.03]);
-  screen.box(m.satin, BLACK, [0.62, 0.37, 0.026], [0, 0.32, 0], 0.01);
-  screen.picture(m.screens, [0.595, 0.345], [0, 0.32, -0.0145], [0, 0.5, 0.5, 1]);
-  kit.box(m.satin, '#f3f3f1', [0.17, 0.05, 0.34], [0.26, block.height + 0.026, 0.15], 0.022, [0, 0.3, 0]);
-  kit.box(m.satin, '#2f6fd0', [0.06, 0.03, 0.14], [0.31, block.height + 0.026, 0.38], 0.012, [0, 0.3, 0]);
+  slab(kit, m.satin, '#3a3b3e', [left - 0.3, left - 0.08], [soffit - 0.008, soffit], [1.5, 2.9], 0.003);
 
-  // Comptoir : plateau blanc en débord, lattes de bois, lumière chaude entre les deux
-  const desk = { depth: 0.98, from: 2.25, to: 4.75 };
-  const length = desk.to - desk.from;
-  const z = (desk.from + desk.to) / 2;
-  kit.box(m.satin, '#efefed', [desk.depth, 0.3, length], [desk.depth / 2, 1.0, z], 0.012);
-  kit.box(m.matte, '#6b4522', [desk.depth - 0.2, 0.85, length - 0.1], [(desk.depth - 0.2) / 2, 0.425, z], 0.004);
-  kit.box(glow.warm, '#ffffff', [0.03, 0.022, length - 0.12], [desk.depth - 0.13, 0.838, z], 0.006);
-  const tints = [OAK, '#b87838', '#d79c55', '#a96a30'] as const;
-  const slats = Math.floor((length - 0.1) / 0.062);
-  for (let i = 0; i < slats; i++) {
-    const deep = 0.035 + 0.02 * ((i * 7) % 3);
-    kit.box(m.wood, tints[(i * 5) % 4]!, [deep, 0.82, 0.042], [desk.depth - 0.2 + deep / 2, 0.42, desk.from + 0.09 + i * 0.062], 0.006);
+  // Au milieu : lames grises dans la longueur, et quatre lignes de lumière
+  slab(kit, wall, '#4a4a4d', [left, right], [slats + 0.16, TOP], [NEAR, halfZ]);
+  const count = 20;
+  const pitch = (right - left) / count;
+  for (let i = 0; i < count; i++) {
+    const x = left + pitch * (i + 0.5);
+    slab(kit, wall, i % 2 ? '#8b8a89' : '#a5a4a2', [x - 0.028, x + 0.028], [slats, slats + 0.16], [NEAR, halfZ]);
   }
-  // Le retour, face à la caméra
-  for (let i = 0; i < 12; i++) {
-    kit.box(m.wood, tints[(i * 3) % 4]!, [0.042, 0.82, 0.04], [0.06 + i * 0.062, 0.42, desk.from + 0.03], 0.006);
+  for (const i of [5, 8, 12, 15]) {
+    const x = left + pitch * i;
+    slab(kit, strip, '#ffffff', [x - 0.02, x + 0.02], [slats - 0.012, slats + 0.02], [NEAR, halfZ - 0.05]);
+  }
+  slab(kit, wall, '#77777a', [right - 0.02, right + 0.09], [tiles - 0.05, TOP], [NEAR, halfZ]);
+
+  // À droite : dalles noires, profilés gris, et un pavé lumineux
+  slab(kit, wall, '#2a2b2f', [right + 0.09, halfX], [tiles, TOP], [NEAR, halfZ]);
+  const size = 0.9;
+  for (let x = right + size; x < halfX; x += size) slab(kit, wall, '#77787c', [x - 0.012, x + 0.012], [tiles - 0.008, tiles], [NEAR, halfZ], 0.002);
+  for (let z = halfZ - size; z > NEAR; z -= size) slab(kit, wall, '#77787c', [right + 0.09, halfX], [tiles - 0.008, tiles], [z - 0.012, z + 0.012], 0.002);
+  slab(kit, strip, '#ffffff', [right + size + 0.02, right + 2 * size - 0.02], [tiles - 0.006, tiles], [halfZ - 4 * size + 0.02, halfZ - 3 * size - 0.02]);
+}
+
+/** Le bout du couloir : la porte palière à droite, et une pièce allumée à gauche, dans un mur gris en biais. */
+function buildHall(kit: Kit, m: Materials, paints: Paints): void {
+  const { halfZ } = ROOM;
+  const { wall, exit, strip } = paints;
+  const { left, right, top, end } = HALL;
+  slab(kit, wall, '#d2d1ce', [left - 0.4, right + 0.3], [0, top], [end, end + 0.1]);
+  slab(kit, wall, '#d8d7d4', [right, right + 0.1], [0, top], [halfZ + 0.01, end]);
+  slab(kit, wall, '#dddcd8', [left - 0.6, right + 0.3], [top, top + 0.1], [halfZ + 0.3, end]);
+
+  // Mur gris en biais, percé d'une ouverture
+  const length = Math.hypot(0.85, end - halfZ);
+  const side = kit.at([left, 0, halfZ - 0.1], [0, -Math.atan2(end - halfZ, 0.85), 0]);
+  const [from, to, high] = [0.2, 0.98, 2.1];
+  for (const [x0, x1, y0, y1] of [[0, from, 0, top], [to, length, 0, top], [from, to, high, top]] as const) {
+    side.box(wall, '#8f8e8d', [x1 - x0, y1 - y0, 0.1], [(x0 + x1) / 2, (y0 + y1) / 2, 0.05], 0.002);
+  }
+  side.box(paints.cove, '#ffffff', [to - from, high, 0.01], [(from + to) / 2, high / 2, 0.5], 0.002);
+  for (const x of [from, to]) side.box(m.satin, '#f1f1ef', [0.05, high, 0.13], [x, high / 2, 0.05], 0.006);
+  side.box(m.satin, '#f1f1ef', [to - from, 0.05, 0.13], [(from + to) / 2, high, 0.05], 0.006);
+  side.box(m.satin, WHITE, [0.4, 0.9, 0.1], [from + 0.2, 0.45, 0.4], 0.01);
+
+  // Porte, ferme-porte et panneau de sortie
+  const door = kit.at([0.38, 0, end]);
+  door.box(m.satin, '#b9b8b5', [1.04, 2.12, 0.03], [0, 1.06, -0.01], 0.006);
+  door.box(m.satin, '#d3d1cd', [0.92, 2.04, 0.04], [0, 1.02, -0.02], 0.006);
+  door.box(m.metal, '#c9ccd2', [0.13, 0.02, 0.05], [-0.36, 1.02, -0.06], 0.008);
+  door.box(m.metal, '#8d9097', [0.26, 0.06, 0.06], [0.24, 2.05, -0.06], 0.01);
+  door.box(m.satin, '#f1f1ef', [0.3, 0.17, 0.05], [0, 2.36, -0.04], 0.01);
+  door.box(exit, '#ffffff', [0.26, 0.13, 0.01], [0, 2.36, -0.068], 0.004);
+  for (const x of [-0.045, 0.045]) door.box(strip, '#ffffff', [0.03, 0.07, 0.006], [x, 2.36, -0.074], 0.003, [0, 0, -0.35]);
+}
+
+/** Derrière le comptoir : gorge lumineuse, pilier, placards gris et plan de travail. */
+function nook(kit: Kit, m: Materials, paints: Paints): void {
+  const { halfX } = ROOM;
+  const { wall, cove } = paints;
+  // Pilier blanc et sa gorge verticale, au premier plan
+  slab(kit, wall, WHITE, [-halfX, -4.9], [0, TOP], [0.4, 1.6]);
+  slab(kit, cove, '#ffffff', [-4.98, -4.9], [0.95, CEILING.soffit], [0.37, 0.4]);
+  slab(kit, cove, '#ffffff', [-halfX, -halfX + 0.02], [0.95, CEILING.soffit], [-3.2, 0.36]);
+
+  // Mur des placards, face à la caméra
+  const back = slantedWall(kit, paints, WHITE, [-halfX, 3.25], [-2.95, 3.6], TOP);
+  for (let i = 0; i < 3; i++) {
+    const x = 0.32 + 0.72 * (i + 0.5);
+    back.box(m.satin, GREY, [0.71, 1.15, 0.34], [x, 2.27, -0.17], 0.006);
+    back.add(CreateIcoSphere('knob', { radius: 0.018, subdivisions: 2, flat: false }, kit.scene), m.metal, '#e4e4e4', [x + (i === 1 ? -0.28 : 0.28), 1.98, -0.35]);
+  }
+  back.box(m.satin, '#efefed', [2.5, 0.04, 0.55], [1.27, 0.74, -0.28], 0.008);
+  back.box(m.satin, '#c4c3c0', [2.5, 0.72, 0.04], [1.27, 0.36, -0.03], 0.006);
+  // Mallette à outils et bannettes
+  back.box(m.satin, '#26272b', [0.42, 0.11, 0.28], [1.75, 0.82, -0.3], 0.03);
+  for (const x of [1.63, 1.87]) back.box(m.satin, '#e8d02c', [0.06, 0.05, 0.02], [x, 0.83, -0.44], 0.006);
+  ['#b03a5b', '#7d9b3a', '#b03a5b'].forEach((hex, i) => back.box(m.satin, hex, [0.26, 0.05, 0.3], [1.1, 0.79 + i * 0.065, -0.3], 0.006));
+  // Lampe d'architecte
+  back.tube(m.metal, '#8b8d92', [[2.25, 0.76, -0.25], [2.05, 1.05, -0.25], [2.4, 1.24, -0.3]], 0.011);
+  back.box(m.metal, '#8b8d92', [0.17, 0.05, 0.09], [2.44, 1.21, -0.3], 0.02, [0, 0, -0.4]);
+
+  // Pan de mur blanc en biais, du pilier des placards jusqu'au couloir
+  slab(kit, wall, WHITE, [-2.97, -2.85], [0, TOP], [3.3, 3.75]);
+  slantedWall(kit, paints, WHITE, [-2.85, 3.3], [HALL.left, ROOM.halfZ - 0.1], TOP);
+  chair(kit.at([-4.45, 0, 2.55], [0, 2.4, 0]), m, '#55595a');
+}
+
+/** Comptoir : bandeau blanc en débord, lattes de bois et lumière chaude entre les deux. */
+function counter(kit: Kit, m: Materials, { warm }: Paints): void {
+  const { x, z, top } = spans(HALLWAY.counter);
+  const [back, face] = x;
+  const band = top - 0.34;
+  const recess = 0.1;
+  slab(kit, m.satin, '#efeeeb', [back, face], [band, top], z, 0.008);
+  slab(kit, m.matte, '#5c3b1c', [back + 0.05, face - recess - 0.05], [0, band], [z[0] + 0.1, z[1]]);
+  slab(kit, warm, '#ffffff', [face - recess + 0.015, face - recess + 0.04], [band - 0.02, band - 0.002], [z[0] + 0.06, z[1]], 0.004);
+  slab(kit, warm, '#ffffff', [back + 0.06, face - recess], [band - 0.02, band - 0.002], [z[0] + 0.03, z[0] + 0.05], 0.004);
+  const tints = [OAK, '#c98740', '#f0bb72', '#a9692f', '#d99a4c'] as const;
+  const step = 0.047;
+  for (let i = 0; z[0] + 0.1 + i * step < z[1]; i++) {
+    const deep = 0.03 + 0.012 * ((i * 7) % 4);
+    kit.box(m.wood, tints[(i * i + 3 * i) % 5]!, [deep, band - 0.03, 0.034], [face - recess - 0.05 + deep / 2, (band - 0.03) / 2, z[0] + 0.1 + i * step], 0.005);
+  }
+  for (let i = 0; i < 6; i++) {
+    kit.box(m.wood, tints[(i * 3) % 5]!, [0.034, band - 0.03, 0.04], [face - recess - 0.02 - i * step, (band - 0.03) / 2, z[0] + 0.08], 0.005);
   }
 
-  const top = 1.15;
-  picture(kit.at([0.3, top, 3.95], [0, -1.05, 0]), m);
-  spray(kit.at([0.66, top, 3.3], [0, 0.5, 0]), m);
-  kit.box(m.satin, '#c9342e', [0.2, 0.07, 0.12], [0.62, top + 0.035, 2.95], 0.014, [0, 0.4, 0]);
-  succulent(kit, m, 27, [0.5, top, 2.6], 1.7);
-
-  // Placards gris au-dessus
-  const doors = 3;
-  const width = 0.8;
-  for (let i = 0; i < doors; i++) {
-    const at = 2.3 + width * (i + 0.5);
-    kit.box(m.satin, GREY, [0.36, 1.05, width - 0.012], [0.18, 2.3, at], 0.008);
-    kit.add(CreateIcoSphere('knob', { radius: 0.016, subdivisions: 2, flat: false }, kit.scene), m.metal, '#d8dade', [0.37, 1.95, at + (i % 2 ? -0.32 : 0.32)]);
+  // Cadre appuyé au mur, vaporisateur, trousse de secours, bibelots
+  picture(kit.at([-1.33, top, 2.55], [0, -0.45, 0]), m);
+  spray(kit.at([-1.1, top, 2.2], [0, 0.4, 0]), m);
+  slab(kit, m.satin, '#1f7a58', [-1.36, -1.14], [top, top + 0.17], [2.98, 3.12], 0.03);
+  slab(kit, m.satin, '#ffffff', [-1.27, -1.23], [top + 0.05, top + 0.13], [2.974, 2.982], 0.002);
+  slab(kit, m.satin, '#ffffff', [-1.29, -1.21], [top + 0.075, top + 0.105], [2.973, 2.981], 0.002);
+  slab(kit, m.satin, '#c9342e', [-1.16, -1.02], [top, top + 0.06], [2.7, 2.8], 0.014);
+  for (const [at, hex] of [[3.3, '#e58a2b'], [3.42, '#e2b53a'], [3.55, '#d9682a']] as const) {
+    kit.add(CreateIcoSphere('knick', { radius: 0.055, subdivisions: 2, flat: false }, kit.scene), m.satin, hex, [-1.2, top + 0.05, at]);
   }
+  kit.turned(m.satin, BLACK, [[0, 0], [0.05, 0], [0.045, 0.02], [0.05, 0.12], [0.03, 0.2], [0.028, 0.25], [0, 0.28]], [-1.15, top, 3.8], 14);
+}
+
+/** Bloc blanc du premier plan et sa main courante. Vers la caméra, il s'abaisse en bureau. */
+function block(kit: Kit, m: Materials): void {
+  const high = spans(HALLWAY.block);
+  const low = spans(HALLWAY.lowDesk);
+  const face = high.x[1];
+  slab(kit, m.satin, '#ebeae7', high.x, [0, high.top], high.z, 0.008);
+  slab(kit, m.satin, '#ebeae7', low.x, [low.top - 0.05, low.top], low.z, 0.006);
+  slab(kit, m.satin, '#dddcd9', [face - 0.05, face], [0, low.top - 0.04], low.z, 0.006);
+  slab(kit, m.satin, '#f6f6f4', [face, face + 0.012], [0, 0.09], [low.z[0], high.z[1]], 0.004);
+  slab(kit, m.wood, '#d69a4a', [face, face + 0.075], [0.6, 0.7], [low.z[0], high.z[1] - 0.22], 0.032);
+
+  // Pictogrammes d'extincteur, sous la main courante
+  for (const z of [-1.62, -1.4]) {
+    const sign = kit.at([face + 0.004, 0.44, z], [0, -Math.PI / 2, 0]);
+    sign.box(m.satin, '#d3302b', [0.2, 0.24, 0.006], [0, 0, 0], 0.003);
+    sign.box(m.satin, '#ffffff', [0.05, 0.11, 0.004], [-0.04, -0.01, -0.004], 0.002);
+    sign.box(m.satin, '#ffffff', [0.025, 0.03, 0.004], [-0.04, 0.06, -0.004], 0.002);
+    for (const x of [0.02, 0.045, 0.07]) sign.box(m.satin, '#ffffff', [0.014, 0.08, 0.004], [x, 0, -0.004], 0.002, [0, 0, 0.35]);
+  }
+
+  biscuits(kit.at([-1.25, high.top, -0.7], [0, 0.35, 0]), m);
+  slab(kit, m.satin, '#f3f3f1', [-1.6, -1.4], [high.top, high.top + 0.06], [-1.62, -1.44], 0.028);
+  slab(kit, m.satin, '#2f55c0', [-1.4, -1.28], [high.top + 0.01, high.top + 0.045], [-1.57, -1.5], 0.014);
+  kit.tube(m.metal, '#5d6066', [[-1.32, high.top + 0.012, -1.75], [-1.08, high.top + 0.012, -0.95]], 0.007);
+  kit.tube(m.satin, BLACK, [[-1.335, high.top + 0.014, -1.84], [-1.315, high.top + 0.014, -1.72]], 0.014);
+
+  const screen = kit.at([-1.36, low.top, -2.35], [0, -1.25, 0]);
+  screen.box(m.satin, BLACK, [0.26, 0.014, 0.2], [0, 0.007, 0.03], 0.005);
+  screen.box(m.satin, BLACK, [0.05, 0.2, 0.03], [0, 0.1, 0.05], 0.008);
+  screen.box(m.satin, BLACK, [0.6, 0.36, 0.028], [0, 0.34, 0], 0.01, [-0.08, 0, 0]);
 }
 
 /** Boîte de biscuits ouverte, sans marque. */
@@ -208,20 +295,6 @@ function spray(kit: Kit, m: Materials): void {
   kit.box(m.satin, '#d3302b', [0.014, 0.06, 0.016], [0, 0.19, -0.05], 0.005, [0.3, 0, 0]);
 }
 
-/** Meuble bas, avec un sac de toile et des papiers. */
-function cabinet(kit: Kit, m: Materials): void {
-  kit.box(m.satin, '#8f9297', [1.6, 0.76, 0.52], [0, 0.38, 0], 0.008);
-  kit.box(m.satin, '#f0f0ee', [1.66, 0.04, 0.58], [0, 0.78, 0], 0.008);
-  for (const x of [-0.4, 0.4]) {
-    kit.box(m.satin, '#9da0a5', [0.77, 0.7, 0.02], [x, 0.39, -0.262], 0.006);
-    kit.box(m.metal, '#d8dade', [0.02, 0.14, 0.02], [x - Math.sign(x) * 0.32, 0.55, -0.28], 0.006);
-  }
-  for (let i = 0; i < 6; i++) kit.box(m.matte, i % 2 ? '#e9e4d6' : '#7d8f86', [0.3, 0.018, 0.22], [0.42, 0.81 + i * 0.019, 0], 0.003, [0, 0.06 * (i % 3), 0]);
-  const bag = kit.at([-0.3, 0.8, 0.02], [0, 0.3, 0]);
-  bag.box(m.fabric, '#d9cfb8', [0.36, 0.28, 0.16], [0, 0.14, 0], 0.06);
-  for (const z of [-0.05, 0.05]) bag.tube(m.fabric, '#c4b79a', [[-0.1, 0.26, z], [-0.07, 0.4, z], [0.07, 0.4, z], [0.1, 0.26, z]], 0.01);
-}
-
 function pedalBin(kit: Kit, m: Materials): void {
   kit.box(m.metal, '#a4a7ad', [0.36, 0.6, 0.34], [0, 0.32, 0], 0.03);
   kit.box(m.satin, BLACK, [0.39, 0.1, 0.37], [0, 0.65, 0], 0.03);
@@ -229,7 +302,7 @@ function pedalBin(kit: Kit, m: Materials): void {
   kit.box(m.satin, BLACK, [0.12, 0.02, 0.07], [0, 0.04, -0.2], 0.006);
 }
 
-/** Portemanteau : des tasseaux croisés, liés au milieu. */
+/** Portemanteau : des tasseaux croisés, liés au milieu, et un manteau noir. */
 function coatStand(kit: Kit, m: Materials): void {
   for (let i = 0; i < 6; i++) {
     const angle = (i * Math.PI) / 3 + 0.2;
@@ -237,75 +310,95 @@ function coatStand(kit: Kit, m: Materials): void {
     kit.tube(m.wood, i % 2 ? OAK : '#d79c55', [[x, 0, z], [-0.72 * x, 1.75, -0.72 * z]], 0.02);
   }
   kit.add(CreateTorus('tie', { diameter: 0.13, thickness: 0.02, tessellation: 20 }, kit.scene), m.satin, BLACK, [0, 1.02, 0]);
+  kit.box(m.fabric, '#16171a', [0.42, 0.95, 0.24], [0.1, 1.12, -0.14], 0.11);
+  kit.box(m.fabric, '#1b1c20', [0.24, 0.26, 0.2], [0.1, 1.6, -0.1], 0.1);
 }
 
-/** Canapé noir, encombré d'un sac violet et d'un sac à dos. */
-function sofa(kit: Kit, m: Materials): void {
-  kit.box(m.fabric, '#2a2b31', [1.9, 0.26, 0.78], [0, 0.27, 0], 0.05);
-  kit.box(m.fabric, '#2a2b31', [1.9, 0.5, 0.2], [0, 0.6, 0.3], 0.07);
-  for (const x of [-0.45, 0.45]) kit.box(m.fabric, '#33343b', [0.84, 0.14, 0.6], [x, 0.44, -0.07], 0.05);
-  for (const x of [-0.92, 0.92]) kit.box(m.fabric, '#2a2b31', [0.16, 0.44, 0.78], [x, 0.42, 0], 0.05);
-  for (const x of [-0.85, 0.85]) for (const z of [-0.32, 0.32]) kit.box(m.metal, '#8b8d99', [0.04, 0.15, 0.04], [x, 0.075, z], 0.006);
-  const sport = CreateIcoSphere('bag', { radiusX: 0.36, radiusY: 0.13, radiusZ: 0.17, subdivisions: 4, flat: false }, kit.scene);
-  kit.add(sport, m.fabric, '#7b2f63', [0.35, 0.62, -0.05], [0, 0.15, 0]);
-  kit.box(m.fabric, '#4c5a7a', [0.32, 0.42, 0.18], [-0.45, 0.7, 0.02], 0.07, [0.25, 0.2, 0]);
-  kit.box(m.fabric, '#3e4a66', [0.24, 0.2, 0.08], [-0.46, 0.63, -0.1], 0.03, [0.25, 0.2, 0]);
+/** Meuble bas le long du passage, avec un sac de toile et des carnets. */
+function cabinet(kit: Kit, m: Materials): void {
+  const { x, z, top } = spans(HALLWAY.cabinet);
+  slab(kit, m.satin, '#a9a9a8', [x[0] + 0.03, x[1] - 0.02], [0, top - 0.03], [z[0] + 0.02, z[1]], 0.006);
+  slab(kit, m.satin, '#eeedea', x, [top - 0.03, top], z, 0.006);
+  const count = 3;
+  for (let i = 1; i < count; i++) {
+    const at = z[0] + ((z[1] - z[0]) * i) / count;
+    slab(kit, m.satin, '#77777a', [x[0] + 0.026, x[0] + 0.032], [0.03, top - 0.05], [at - 0.004, at + 0.004], 0.001);
+  }
+  for (let i = 0; i < 7; i++) slab(kit, m.matte, i % 2 ? '#e9e6dd' : '#33383a', [1.08, 1.31], [top + i * 0.018, top + 0.016 + i * 0.018], [2.75, 3.05], 0.002);
+  const bag = kit.at([1.05, top, 3.35], [0, 0.4, 0]);
+  bag.box(m.fabric, '#d6cdb8', [0.4, 0.3, 0.2], [0, 0.15, 0], 0.07);
+  bag.box(m.fabric, '#c9bfa8', [0.36, 0.14, 0.04], [0, 0.2, -0.1], 0.02);
+  for (const side of [-0.06, 0.06]) bag.tube(m.fabric, '#c4b79a', [[-0.12, 0.28, side], [-0.08, 0.42, side], [0.08, 0.42, side], [0.12, 0.28, side]], 0.012);
 }
 
-/** Grande table blanche à plateau de verre sombre, avec ce qui traîne après la pause. */
+/** Chaise coque blanche. */
+function shellChair(kit: Kit, m: Materials): void {
+  kit.box(m.satin, '#f4f4f3', [0.46, 0.05, 0.44], [0, 0.45, 0], 0.024);
+  kit.box(m.satin, '#f4f4f3', [0.44, 0.46, 0.05], [0, 0.68, 0.22], 0.024, [0.2, 0, 0]);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) kit.tube(m.wood, OAK, [[x * 0.12, 0.44, z * 0.12], [x * 0.22, 0, z * 0.22]], 0.014);
+}
+
+/** Le long du mur du fond, à droite : bureau noir encombré, et canapé noir devant. */
+function lounge(kit: Kit, m: Materials): void {
+  const cloth = '#25262b';
+  slab(kit, m.satin, '#2c2d32', [2.6, 5.45], [0.7, 0.75], [4.35, 4.98], 0.008);
+  for (const x of [2.7, 4, 5.35]) slab(kit, m.satin, '#2c2d32', [x - 0.03, x + 0.03], [0, 0.7], [4.4, 4.9], 0.006);
+  slab(kit, m.fabric, cloth, [2.75, 5.3], [0.14, 0.42], [3.55, 4.3], 0.06);
+  slab(kit, m.fabric, cloth, [2.75, 5.3], [0.3, 0.72], [4.1, 4.32], 0.08);
+  for (const x of [2.85, 5.2]) slab(kit, m.fabric, cloth, [x - 0.12, x + 0.12], [0.14, 0.58], [3.52, 4.3], 0.07);
+  for (const x of [3.5, 4.55]) slab(kit, m.fabric, '#2f3036', [x - 0.5, x + 0.5], [0.38, 0.5], [3.56, 4.12], 0.05);
+
+  slab(kit, m.matte, '#f3f3f1', [3.0, 3.25], [0.75, 0.758], [4.5, 4.75], 0.002);
+  slab(kit, m.satin, '#2f8f9a', [3.4, 3.7], [0.75, 0.79], [4.5, 4.75], 0.012);
+  const sport = CreateIcoSphere('bag', { radiusX: 0.42, radiusY: 0.13, radiusZ: 0.17, subdivisions: 4, flat: false }, kit.scene);
+  kit.add(sport, m.fabric, '#7b2f63', [4.35, 0.87, 4.65]);
+  kit.box(m.fabric, BLACK, [0.4, 0.52, 0.26], [5.1, 1, 4.65], 0.1, [0.12, 0.2, 0]);
+  kit.box(m.fabric, '#2b2c31', [0.3, 0.24, 0.1], [5.08, 0.93, 4.5], 0.04, [0.12, 0.2, 0]);
+}
+
+/** Table blanche à plateau de verre sombre, avec ce qui traîne après la pause. */
 function table(kit: Kit, m: Materials): void {
-  const [w, h, d] = [1.0, 0.74, 1.7];
-  kit.box(m.satin, '#efefed', [w, 0.1, d], [0, h - 0.06, 0], 0.01);
-  kit.box(m.gloss, '#16323c', [w - 0.03, 0.014, d - 0.03], [0, h - 0.003, 0], 0.004);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) kit.box(m.satin, '#efefed', [0.11, h - 0.1, 0.11], [x * (w / 2 - 0.055), (h - 0.1) / 2, z * (d / 2 - 0.055)], 0.008);
+  const { x, z, top } = spans(HALLWAY.table);
+  const leg = 0.13;
+  slab(kit, m.satin, '#eceae5', x, [top - 0.13, top - 0.008], z, 0.006);
+  slab(kit, m.gloss, '#12313b', [x[0] + 0.012, x[1] - 0.012], [top - 0.01, top], [z[0] + 0.012, z[1] - 0.012], 0.003);
+  for (const side of [x[0] + leg / 2, x[1] - leg / 2]) for (const end of [z[0] + 0.15, z[1] - 0.15]) {
+    slab(kit, m.satin, '#eceae5', [side - leg / 2, side + leg / 2], [0, top - 0.12], [end - 0.15, end + 0.15], 0.006);
+  }
 
-  const top = h + 0.004;
-  // Mouchoirs
-  const tissues = kit.at([-0.05, top, 0.05], [0, 0.35, 0]);
-  tissues.box(m.satin, '#58a9dc', [0.24, 0.08, 0.13], [0, 0.04, 0], 0.006);
-  tissues.add(CreateIcoSphere('tissue', { radiusX: 0.05, radiusY: 0.055, radiusZ: 0.03, subdivisions: 1 }, kit.scene), m.matte, '#fafafa', [0, 0.1, 0]);
-  // Gourde
-  kit.turned(m.gloss, '#e27a86', [[0, 0], [0.038, 0], [0.04, 0.17], [0.03, 0.19], [0, 0.19]], [0.2, top, 0.5], 20);
-  kit.turned(m.satin, '#ff7a1f', [[0.042, 0.08], [0.044, 0.12]], [0.2, top, 0.5], 20);
-  kit.turned(m.satin, '#ff7a1f', [[0.036, 0.18], [0.036, 0.23], [0.015, 0.25], [0, 0.25]], [0.2, top, 0.5], 20);
-  // Bouteille couchée
-  kit.at([-0.2, top + 0.034, 0.45], [0, 0.5, Math.PI / 2]).turned(m.gloss, '#2f9a55', [[0, 0], [0.032, 0], [0.034, 0.13], [0.013, 0.19], [0.013, 0.23], [0, 0.23]], [0, 0, 0], 18);
-  // Gel, téléphone et sachets
-  kit.turned(m.gloss, '#bfe3e6', [[0, 0], [0.034, 0], [0.034, 0.12], [0.012, 0.14], [0.012, 0.17], [0, 0.17]], [-0.25, top, -0.3], 18);
-  kit.box(m.satin, '#1fa39a', [0.05, 0.018, 0.03], [-0.26, top + 0.175, -0.3], 0.006);
-  kit.box(m.gloss, '#111216', [0.075, 0.009, 0.155], [-0.15, top + 0.005, -0.58], 0.004, [0, 0.5, 0]);
-  for (let i = 0; i < 6; i++) {
-    kit.box(m.satin, i % 3 ? '#c8261f' : '#8f1a17', [0.09, 0.008, 0.06], [0.12 + 0.05 * (i % 3), top + 0.005 + 0.002 * i, -0.12 - 0.07 * Math.floor(i / 3)], 0.003, [0, i * 0.9, 0]);
+  const on = (px: number, pz: number, turn = 0): Kit => kit.at([px, top, pz], [0, turn, 0]);
+  // Pastilles, téléphone, bouteille couchée, mouchoirs, gourde, gel et sachets
+  on(1.08, -0.52).turned(m.satin, '#1f3d86', [[0, 0], [0.03, 0], [0.03, 0.09], [0, 0.09]], [0, 0, 0], 18);
+  on(1.08, -0.52).turned(m.satin, '#ffffff', [[0.032, 0.085], [0.032, 0.12], [0, 0.12]], [0, 0, 0], 18);
+  on(1.33, -0.62, 1.2).box(m.gloss, '#e4e4e6', [0.075, 0.009, 0.155], [0, 0.005, 0], 0.004);
+  kit.at([1.52, top + 0.036, -0.85], [0, 0.5, Math.PI / 2]).turned(m.gloss, '#2f9a55', [[0, 0], [0.034, 0], [0.036, 0.13], [0.014, 0.19], [0.014, 0.23], [0, 0.23]], [0, 0, 0], 18);
+  const tissues = on(1.45, -1.2, 0.35);
+  tissues.box(m.satin, '#58a9dc', [0.25, 0.08, 0.13], [0, 0.04, 0], 0.006);
+  tissues.add(CreateIcoSphere('tissue', { radiusX: 0.055, radiusY: 0.06, radiusZ: 0.035, subdivisions: 1 }, kit.scene), m.matte, '#fafafa', [0, 0.1, 0]);
+  const flask = on(1.62, -0.98);
+  flask.turned(m.gloss, '#e27a86', [[0, 0], [0.038, 0], [0.04, 0.17], [0.03, 0.19], [0, 0.19]], [0, 0, 0], 20);
+  flask.turned(m.satin, '#ff7a1f', [[0.042, 0.08], [0.044, 0.12]], [0, 0, 0], 20);
+  flask.turned(m.satin, '#ff7a1f', [[0.036, 0.18], [0.036, 0.23], [0.015, 0.25], [0, 0.25]], [0, 0, 0], 20);
+  const gel = on(1.12, -1.55);
+  gel.turned(m.gloss, '#bfe3e6', [[0, 0], [0.036, 0], [0.036, 0.13], [0.012, 0.15], [0.012, 0.18], [0, 0.18]], [0, 0, 0], 18);
+  gel.box(m.satin, '#1fa39a', [0.05, 0.018, 0.03], [-0.01, 0.185, 0], 0.006);
+  on(1.15, -1.95, 0.9).box(m.gloss, '#111216', [0.08, 0.009, 0.16], [0, 0.005, 0], 0.004);
+  for (let i = 0; i < 9; i++) {
+    const at: Triple = [1.4 + 0.075 * (i % 4), 0.005 + 0.001 * i, -1.5 - 0.085 * Math.floor(i / 4)];
+    on(0, 0).box(m.satin, i % 3 ? '#c8261f' : '#8f1a17', [0.09, 0.008, 0.06], at, 0.003, [0, i * 0.9, 0]);
   }
 }
 
-/** Extincteur accroché au mur, sous son panneau. */
-function extinguisher(kit: Kit, m: Materials): void {
-  kit.turned(m.gloss, '#c8261f', [[0, 0.35], [0.075, 0.36], [0.08, 0.4], [0.08, 0.78], [0.05, 0.86], [0.02, 0.88], [0, 0.88]], [0, 0, -0.1], 24);
-  kit.box(m.satin, BLACK, [0.04, 0.07, 0.12], [0, 0.92, -0.12], 0.01);
-  kit.tube(m.satin, BLACK, [[0.02, 0.9, -0.12], [0.11, 0.82, -0.13], [0.1, 0.55, -0.13]], 0.011);
-  kit.box(m.satin, '#d3302b', [0.22, 0.22, 0.008], [0, 1.4, -0.006], 0.003);
-  kit.box(m.satin, '#ffffff', [0.05, 0.12, 0.004], [-0.03, 1.39, -0.012], 0.002);
-  kit.box(m.satin, '#ffffff', [0.03, 0.08, 0.004], [0.045, 1.41, -0.012], 0.002, [0, 0, 0.5]);
-}
-
-/** Moquette rase, et le cercle de jeu au ruban adhésif. */
+/** Moquette rase, sans marquage : le passage est délimité par les meubles. */
 function buildFloor(scene: Scene): void {
-  const [width, depth] = [2 * ROOM.halfX, 2 * ROOM.halfZ + FRONT_OVERHANG + 2 * HALL.depth];
+  const [width, depth] = [2 * ROOM.halfX, HALL.end - NEAR];
   const floor = CreateGround('carpet', { width, height: depth }, scene);
-  floor.position.z = HALL.depth - FRONT_OVERHANG / 2;
+  floor.position.z = (HALL.end + NEAR) / 2;
   const pile = surface(scene, '#ffffff', { roughness: 1 });
   pile.name = 'carpet';
   pile.albedoTexture = tile(painted(scene, 'carpet', 1024, 1024, carpet), width, depth, CARPET_METERS);
   pile.bumpTexture = tile(relief(scene, 'carpet-relief', 512, 1.6, speckle(16000, 1.5)), width, depth, 1);
   floor.material = pile;
-
-  const tape = CreateTorus('tape', { diameter: 2 * TAPE_RADIUS, thickness: 0.05, tessellation: 96 }, scene);
-  tape.scaling.y = 0.3;
-  tape.position.y = 0.006;
-  tape.material = surface(scene, '#aeb6ba', { roughness: 0.8 });
-  for (const mesh of [floor, tape]) {
-    mesh.receiveShadows = true;
-    mesh.freezeWorldMatrix();
-  }
+  floor.receiveShadows = true;
+  floor.freezeWorldMatrix();
 }

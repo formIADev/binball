@@ -13,9 +13,10 @@ type ServeMove = 'roll' | 'lift';
 export interface LocalController {
   /**
    * Écoute ou ignore clavier et souris, et oublie ce qui était en cours. `speed` est la vitesse
-   * du jeu : la charge d'une passe la suit, comme tout le reste.
+   * du jeu : la charge d'une passe la suit, comme tout le reste. `foreshortening` : à quel point la
+   * perspective du lieu écarte à l'écran les joueurs du premier plan, pour viser aux flèches.
    */
-  listen(active: boolean, speed?: number): void;
+  listen(active: boolean, speed?: number, foreshortening?: number): void;
   /** Coéquipier visé pour le prochain appui. */
   readonly target: number;
   /** Type de passe choisi, selon la touche maintenue. Gardé pendant la charge si elle est relâchée. */
@@ -67,6 +68,7 @@ export function createLocalController(
   let latest: GameState | null = null;
   let active = true;
   let gameSpeed = 1;
+  let perspective = 0.01;
   let target = -1;
   /** Touches de type maintenues, la plus récente en dernier. */
   const held = new Set<string>();
@@ -95,7 +97,7 @@ export function createLocalController(
   function moveAim(state: GameState, direction: -1 | 1): void {
     pointer = null;
     // À nombre pair, les joueurs sont alignés deux à deux : à l'écran, le plus proche paraît plus à l'extérieur.
-    const across = (id: number) => state.players[id]!.home.x * (1 - 0.01 * state.players[id]!.home.z);
+    const across = (id: number) => state.players[id]!.home.x * (1 - perspective * state.players[id]!.home.z);
     const ordered = teammates(state).sort((a, b) => across(a) - across(b));
     const next = ordered.indexOf(target) + direction + ordered.length;
     target = ordered[next % ordered.length]!;
@@ -206,7 +208,8 @@ export function createLocalController(
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
 
   return {
-    listen(next, speed = gameSpeed) {
+    listen(next, speed = gameSpeed, foreshortening = perspective) {
+      perspective = foreshortening;
       active = next;
       gameSpeed = speed;
       releaseAll();

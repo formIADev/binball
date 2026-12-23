@@ -46,6 +46,7 @@ const speedLines = createSpeedLines(overlay);
 
 let state = createGame(Date.now());
 let speed = DEFAULT_SETTINGS.speed;
+let foreshortening = 0.01;
 /** `intro` : aucune partie lancée, les joueurs attendent derrière le menu. */
 let mode: 'intro' | 'playing' | 'paused' = 'intro';
 let best = Number(localStorage.getItem(BEST_KEY)) || 0;
@@ -112,14 +113,16 @@ let lastFrame = clock;
 function setMode(next: typeof mode): void {
   mode = next;
   overlay.hidden = mode !== 'playing';
-  controller.listen(mode === 'playing', speed);
+  controller.listen(mode === 'playing', speed, foreshortening);
 }
 
 setMode('intro');
 createMenu(document.querySelector<HTMLElement>('#menu')!, {
   async start(settings) {
-    await venues.show(settings.venue);
-    state = createGame(Date.now(), settings.players);
+    const venue = await venues.show(settings.venue);
+    rig.settle(venue.view);
+    ({ foreshortening } = venue);
+    state = createGame(Date.now(), settings.players, venue.field);
     speed = settings.speed;
     previous = snapshot();
     characters.reset();

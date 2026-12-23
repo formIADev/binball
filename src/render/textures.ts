@@ -179,7 +179,7 @@ export function parquetGloss(ctx: CanvasRenderingContext2D, size: number): void 
 /** Moquette de bureau : des brins gris croisés, sans raccord visible. */
 export function carpet(ctx: CanvasRenderingContext2D, size: number): void {
   const random = dice(21);
-  ctx.fillStyle = '#76726d';
+  ctx.fillStyle = '#8b847b';
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 9000; i++) {
     const along = random.next() < 0.5;
