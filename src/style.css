@@ -412,6 +412,7 @@ kbd {
 }
 
 .home {
+  position: relative;
   width: min(100%, 560px);
   text-align: center;
 }
@@ -559,7 +560,7 @@ kbd {
   text-shadow: 0 3px 0 var(--panel-dark);
 }
 
-.back {
+:is(.back, .sound) {
   width: 52px;
   height: 52px;
   padding: 13px;
@@ -567,13 +568,23 @@ kbd {
   background: var(--tile);
 }
 
-:is(.back, .speed) svg {
+.sound {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+:is(.back, .sound, .speed) svg {
   display: block;
   fill: none;
   stroke: currentColor;
   stroke-width: 4.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.sound svg {
+  stroke-width: 2.4;
 }
 
 .settings {
@@ -734,6 +745,15 @@ kbd {
   .popup {
     border-width: 4px;
     border-radius: 26px;
+  }
+
+  /* Dans le coin, sans mordre sur le titre. */
+  .sound {
+    top: 8px;
+    right: 8px;
+    width: 40px;
+    height: 40px;
+    padding: 9px;
   }
 
   .venue {

@@ -65,7 +65,7 @@ const chevrons = (count: number) => `<svg viewBox="0 0 ${12 * count + 8} 24">${A
 const BACK = '<button type="button" class="back" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>';
 
 /** Menu d'intro, affiché dès sa création. En cours de partie, Échap le rouvre et met le jeu en pause, sauf en ligne. */
-export function createMenu(root: HTMLElement, actions: MenuActions): Menu {
+export function createMenu(root: HTMLElement, soundButton: HTMLElement, actions: MenuActions): Menu {
   root.innerHTML = `
     <section class="popup home" data-screen="home">
       <h1 aria-label="Binball"><span aria-hidden="true">B<i>ı${BALL}</i>nball</span></h1>
@@ -117,6 +117,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): Menu {
   const joinButton = find('[data-join]');
   const shareBox = createShareBox();
   tagline.after(shareBox.element);
+  find('.home').append(soundButton);
   nameInput.value = localStorage.getItem(NAME_KEY) ?? '';
 
   // L'équipe choisie, en rang au-dessus des nombres.

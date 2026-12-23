@@ -1,4 +1,6 @@
 import '@fontsource/lilita-one/latin-400.css';
+import { createImpactListener, cuesFor, type Cue } from './audio/cues';
+import { createSoundPlayer } from './audio/player';
 import { createLocalSession, type Session, type Show } from './game/session';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, type GameSettings } from './game/settings';
 import { createLocalController } from './input/localController';
@@ -20,10 +22,12 @@ import { createVenues } from './render/venues';
 import { BODY, PLAY } from './sim/config';
 import type { Field } from './sim/field';
 import { createGame } from './sim/step';
+import type { Vec3 } from './sim/types';
 import './style.css';
 import { createHud, type Gauge } from './ui/hud';
 import { createMenu } from './ui/menu';
 import { createNameTags } from './ui/nameTags';
+import { createSoundButton } from './ui/soundButton';
 import { createSpeedLines } from './ui/speedLines';
 
 /** Les parties en ligne ont leur propre record. */
@@ -32,6 +36,8 @@ const BEST_KEYS = { solo: 'binball.best', online: 'binball.best.online' } as con
 const MAX_FRAME_MS = 100;
 /** Rythme d'une partie en ligne : plus serré que celui de l'écran, pour ne pas faire attendre les frappes des autres. */
 const ONLINE_TICK_MS = 10;
+/** Écart entre gauche et droite pour un son au bord de l'écran : 1 le mettrait dans une seule oreille. */
+const STEREO_WIDTH = 0.6;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const overlay = document.querySelector<HTMLElement>('#hud')!;
@@ -47,6 +53,8 @@ const markers = buildMarkers(stage);
 const fire = buildFire(stage);
 const effects = createEffects(stage);
 const venues = createVenues(stage, bin, effects);
+const sound = createSoundPlayer();
+const impacts = createImpactListener();
 
 let session!: Session;
 /** Liaisons et minuteur de la partie en ligne, à fermer avec elle. */
@@ -91,6 +99,7 @@ function playHere(players = DEFAULT_SETTINGS.players, difficulty = DEFAULT_SETTI
 async function open({ venue, speed, difficulty, players }: OnlineSettings & Partial<GameSettings>): Promise<Field> {
   const { field: terrain, foreshortening, view } = await venues.show(venue);
   rig.settle(view);
+  sound.settle(venue);
   field = terrain;
   aiming = { speed, foreshortening };
   playHere(players, difficulty);
@@ -119,8 +128,16 @@ function recordBest(): number {
   return best[kind];
 }
 
+/** Fait entendre un son là où est le ballon. */
+function hear(cue: Cue, { x, y, z }: Vec3): void {
+  const across = (2 * rig.toScreen(x, y, z).x) / canvas.clientWidth - 1;
+  sound.play(cue, STEREO_WIDTH * Math.max(-1, Math.min(1, across)));
+}
+
 function show(...[event, state, impact]: Parameters<Show>): void {
   hud.announce(event, state, session);
+  for (const cue of cuesFor(event, state, session.timeScale())) hear(cue, impact);
+  impacts.explain();
   rig.react(event);
   if (event.type === 'kick' || event.type === 'superCharge') characters.swing(event.playerId, event.touch, impact);
   fire.react(event, state, impact);
@@ -175,7 +192,8 @@ function leaveOnline(): void {
 }
 window.addEventListener('pagehide', () => session.leave());
 
-const menu = createMenu(document.querySelector<HTMLElement>('#menu')!, {
+const soundButton = createSoundButton(sound, (muted) => hud.tell(muted ? 'Son coupé' : 'Son remis'));
+const menu = createMenu(document.querySelector<HTMLElement>('#menu')!, soundButton, {
   current: () => (mode === 'intro' ? null : session.me === null ? 'solo' : 'online'),
   async start(settings) {
     await open(settings);
@@ -227,6 +245,8 @@ stage.engine.runRenderLoop(() => {
   const { ball: ballPosition, players: positions } = session.positions(now);
   // En ligne, la partie continue derrière le menu.
   const gameSeconds = mode === 'paused' && me === null ? 0 : seconds * session.timeScale();
+  const knock = impacts.listen(state, gameSeconds);
+  if (knock) hear(knock, ballPosition);
   rig.update(state, ballPosition, seconds);
   ball.update(ballPosition, state.ball.v, ballStretch(state), gameSeconds);
   fire.update(state, ballPosition, gameSeconds);

@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { DT } from '../sim/config';
+import { HALLWAY_FIELD, OPEN_FIELD } from '../sim/field';
+import { createGame, step } from '../sim/step';
+import { advance, has, kickOff, strike } from '../sim/testing';
+import type { GameEvent, GameState } from '../sim/types';
+import { createImpactListener, cuesFor } from './cues';
+import { SOUND_FILES, SOUND_NAMES, SOUNDS, sortFiles } from './sounds';
+
+const soundsOf = (events: readonly GameEvent[], state: GameState) =>
+  events.flatMap((event) => cuesFor(event, state, 1).map(({ sound }) => sound));
+
+/** Engage, puis fait frapper le receveur avec `early` ticks d'avance. */
+function rally(seed: number, kind: 'shot' | 'super', early = 0, field = OPEN_FIELD) {
+  const state = createGame(seed, 5, field, 'normal');
+  kickOff(state, 2);
+  if (state.phase !== 'rally') return null;
+  const playerId = state.active;
+  const events = strike(state, kind === 'shot' ? { playerId, kind } : { playerId, kind, target: 0 }, early);
+  return { state, events };
+}
+
+describe('sons des événements', () => {
+  it('un tir finit dans la poubelle ou par un son de tir manqué, jamais les deux', () => {
+    const outcomes = { basket: 0, missed: 0 };
+    for (let seed = 1; seed <= 60; seed++) {
+      const shot = rally(seed, 'shot', seed % 2 ? 0 : 20);
+      if (!shot || !has(shot.events, 'kick')) continue;
+      const { state, events } = shot;
+      events.push(...advance(state, () => state.phase !== 'shot'));
+      const heard = soundsOf(events, state).filter((sound) => sound === 'basket' || sound === 'missed');
+      expect(heard, `graine ${seed}`).toHaveLength(1);
+      outcomes[heard[0] as keyof typeof outcomes]++;
+    }
+    expect(outcomes.basket).toBeGreaterThan(5);
+    expect(outcomes.missed).toBeGreaterThan(5);
+  });
+
+  it('le son de l’élan se termine à la frappe du super-tir', () => {
+    const state = createGame(3, 5, OPEN_FIELD, 'normal');
+    kickOff(state, 2);
+    const playerId = state.active;
+    const { contactTick } = state.flight!;
+    advance(state, () => state.tick === contactTick - 18);
+    step(state, [{ playerId, kind: 'super', target: 0 }]);
+    let latest: GameEvent[] = [];
+    advance(state, (events) => has((latest = events), 'superCharge'));
+    const charge = cuesFor(latest.find(({ type }) => type === 'superCharge')!, state, 0.75).find(({ sound }) => sound === 'charge')!;
+    const buffer = SOUNDS.charge.synth(8000).length / 8000;
+    const wait = ((state.superShot!.strikeTick - state.tick) * DT) / 0.75;
+    expect(buffer / charge.rate!).toBeCloseTo(wait, 3);
+  });
+
+  it('un rebond fort s’entend plus qu’un rebond faible', () => {
+    const state = createGame(1, 5, OPEN_FIELD, 'normal');
+    const volume = (speed: number) => {
+      state.ball.v.y = speed;
+      return cuesFor({ type: 'bounce' }, state, 1)[0]!.volume;
+    };
+    expect(volume(2.5)).toBeGreaterThan(volume(1));
+  });
+});
+
+describe('chocs non annoncés', () => {
+  /** Écoute la suite d'une partie, à 60 images par seconde. */
+  function listenTo(state: GameState, ticks: number): string[] {
+    const impacts = createImpactListener();
+    const heard: string[] = [];
+    for (let i = 0; i < ticks; i += 2) {
+      if ([...step(state, []), ...step(state, [])].length) impacts.explain();
+      const cue = impacts.listen(state, 2 * DT);
+      if (cue) heard.push(cue.sound);
+    }
+    return heard;
+  }
+
+  it('un ballon en vol ne fait aucun bruit', () => {
+    const state = createGame(1, 5, OPEN_FIELD, 'normal');
+    kickOff(state, 2);
+    expect(listenTo(state, state.flight!.contactTick - state.tick - 2)).toEqual([]);
+  });
+
+  it('un ballon perdu rebondit encore, de quelques coups', () => {
+    const state = createGame(1, 5, HALLWAY_FIELD, 'normal');
+    kickOff(state, 2);
+    // Personne ne le reprend : premier rebond permis, puis série perdue.
+    advance(state, (events) => has(events, 'floor'));
+    const heard = listenTo(state, state.resumeTick - state.tick);
+    expect(heard).toContain('bounce');
+    expect(heard.length).toBeLessThan(10);
+  });
+});
+
+describe('fichiers fournis', () => {
+  it('chaque fichier de src/assets/sounds porte le nom d’un son du jeu', () => {
+    expect(sortFiles(SOUND_FILES).unknown).toEqual([]);
+  });
+
+  it('range les variantes numérotées, et signale les noms inconnus', () => {
+    const { variants, unknown } = sortFiles({
+      '../assets/sounds/missed-1.mp3': 'a',
+      '../assets/sounds/missed-2.mp3': 'b',
+      '../assets/sounds/ambience-room.ogg': 'c',
+      '../assets/sounds/mised.mp3': 'd',
+    });
+    expect([...variants]).toEqual([['missed', ['a', 'b']], ['ambience-room', ['c']]]);
+    expect(unknown).toEqual(['mised.mp3']);
+  });
+});
+
+describe('sons fabriqués', () => {
+  const RATE = 48000;
+  const synths = SOUND_NAMES.flatMap((name) => {
+    const { synth } = SOUNDS[name];
+    return synth ? [[name, synth] as const] : [];
+  });
+
+  it.each(synths)('%s ne sature pas, et finit sans claquer', (name, synth) => {
+    const samples = synth(RATE);
+    expect(samples.every((sample) => Math.abs(sample) <= 0.91)).toBe(true);
+    expect(samples.some((sample) => Math.abs(sample) > 0.89)).toBe(true);
+    // Un fond sonore boucle : c'est au raccord qu'il ne doit pas claquer.
+    const jump = Math.abs(samples.at(-1)! - (name.startsWith('ambience-') ? samples[0]! : 0));
+    expect(jump).toBeLessThan(0.1);
+  });
+});

@@ -42,7 +42,7 @@ Le niveau change les chances de réussite, par rapport au niveau normal :
 
 Un tir parfait entre à tous les niveaux.
 
-En cours de partie, Échap ouvre le menu et met le jeu en pause, sauf en ligne.
+En cours de partie, Échap ouvre le menu et met le jeu en pause, sauf en ligne. M coupe ou remet le son, comme le haut-parleur du menu.
 
 En solo, tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu prends la main sur le receveur.
 
@@ -150,5 +150,10 @@ Tout le monde doit ouvrir la même version du jeu :
 - `src/assets/characters/` : personnages de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; pour `?stylise`, ceux de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`.
 - `src/assets/textures/` : photos de matières et vue de la fenêtre, de [Poly Haven](https://polyhaven.com), CC0. Détails dans `CREDITS.md`.
 - `tools/` : scripts Blender qui préparent les personnages et la lumière. Voir `tools/README.md`.
+- `src/audio/` : les sons.
+  - `sounds.ts` : la liste des sons et leur volume. Un fichier déposé dans `src/assets/sounds/` remplace le son du même nom : voir le `README.md` de ce dossier.
+  - `synth.ts` : les sons fabriqués par le calcul, sans aucun fichier.
+  - `cues.ts` : quel son pour quel événement du jeu, et les chocs que le jeu n'annonce pas (murs, meubles, ballon déjà perdu).
+  - `player.ts` : la lecture. Le navigateur n'autorise le son qu'après un premier clic ou une première touche.
 - `src/input/` : clavier et souris, traduits en commandes.
 - `src/ui/` : affichage du score (`hud.ts`), menu (`menu.ts`), pseudos au-dessus des têtes (`nameTags.ts`) et code de partage (`share.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.
