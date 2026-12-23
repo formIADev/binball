@@ -15,12 +15,13 @@ import type { Stage } from './scene';
 export interface Aim {
   target: number;
   style: PassStyle;
-  power: number;
+  /** Null si le ballon est à un autre : on ne montre alors que la cible, pas la trajectoire. */
+  power: number | null;
 }
 
 export interface MarkersView {
   /** `aim` : passe préparée par le joueur local, ou null s'il n'a rien à viser. */
-  update(state: GameState, positions: readonly Vec3[], aim: Aim | null, seconds: number): void;
+  update(state: GameState, positions: readonly (Vec3 | undefined)[], aim: Aim | null, seconds: number): void;
 }
 
 const QUALITY_COLORS: Record<Quality, Color3> = {
@@ -58,7 +59,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
     return dot;
   });
   /** Trajectoire de la passe préparée, sans dispersion : elle s'allonge jusqu'au receveur, puis s'aplatit. */
-  const preview = (from: Vec3, home: Vec3, { style, power }: Aim) => {
+  const preview = (from: Vec3, home: Vec3, style: PassStyle, power: number) => {
     const { velocity, ticks } = solveLaunch(from, passAim(from, home, style, power), passApex(from.y, style, power));
     dots.forEach((dot, i) => {
       const { x, y, z } = positionAfter({ p: from, v: velocity }, ((i + 1) / (PREVIEW_DOTS + 1)) * ticks);
@@ -84,7 +85,9 @@ export function buildMarkers({ scene }: Stage): MarkersView {
     update(state, positions, aim, seconds) {
       clock += seconds;
       const place = (mesh: Mesh, id: number, y: number) => {
-        const { x, z } = bodyAxis({ p: positions[id]! });
+        const p = positions[id];
+        if (!p) return;
+        const { x, z } = bodyAxis({ p });
         mesh.position.set(x, y, z);
       };
 
@@ -103,12 +106,14 @@ export function buildMarkers({ scene }: Stage): MarkersView {
         arrow.rotation.y = clock * 2;
       }
       // Pas de trajectoire tant que le ballon est au sol : il ne partira pas de là.
-      const from = aiming && state.flight ? strikePoint(state) : undefined;
-      for (const dot of dots) dot.setEnabled(from !== undefined);
-      if (aiming && from) preview(from, state.players[aim.target]!.home, aim);
+      const receiver = aiming && state.flight ? state.players[aim.target] : null;
+      const power = aim?.power ?? null;
+      const shown = Boolean(receiver) && power !== null;
+      for (const dot of dots) dot.setEnabled(shown);
+      if (receiver && aim && power !== null) preview(strikePoint(state), receiver.home, aim.style, power);
 
       const flight = state.phase === 'rally' ? state.flight : null;
-      const offset = flight ? timingOffset(state, flight) : -Infinity;
+      const offset = flight ? timingOffset(state.tick, flight) : -Infinity;
       const visible = flight !== null && offset > -LEAD_SECONDS;
       closing.setEnabled(visible);
       fixed.setEnabled(visible);

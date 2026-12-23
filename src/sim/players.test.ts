@@ -17,7 +17,7 @@ describe.each(FIELD_CASES)('%s, à %i joueurs', (_name, count, field) => {
   it('répartit les joueurs autour de la poubelle, sans cacher le ballon à la caméra', () => {
     const { players } = createGame(1, count, field);
     expect(players).toHaveLength(count);
-    for (const { home } of players) {
+    for (const { home } of players.map((player) => player!)) {
       if (field === OPEN_FIELD) expect(Math.hypot(home.x, home.z)).toBeCloseTo(PLAY.circleRadius);
       if (home.z < -1) expect(Math.abs(home.x)).toBeGreaterThan(0.6);
       // Ni dans un meuble, ni collé contre lui.

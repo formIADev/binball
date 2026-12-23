@@ -43,13 +43,6 @@ export function foresee({ p, v }: Ball, obstacles: readonly Obstacle[], bounce: 
   return { points, landing: landing || points.length };
 }
 
-/** Joueur le plus proche de l'endroit où le ballon sera perdu. */
-export function nearestPlayer(players: readonly Player[], { points }: LoosePath): number {
-  const end = points.at(-1)!;
-  const gaps = players.map(({ p }) => flatDistance(p, end));
-  return gaps.indexOf(Math.min(...gaps));
-}
-
 export interface ChasePlan {
   stance: Vec3;
   /** Durée jusqu'au contact, en ticks. */

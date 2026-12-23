@@ -1,6 +1,6 @@
 # Binball
 
-Un jeu de foot de bureau : des collègues autour d'une poubelle se passent le ballon au pied, sans le laisser tomber, puis tentent de le mettre dedans.
+Un jeu de foot de bureau : des collègues autour d'une poubelle se passent le ballon au pied, sans le laisser tomber, puis tentent de le mettre dedans. Il se joue seul, ou à plusieurs en ligne.
 
 TypeScript, [Babylon.js](https://www.babylonjs.com/) et Vite.
 
@@ -14,7 +14,7 @@ pnpm dev
 | Commande | Effet |
 |---|---|
 | `pnpm dev` | Serveur de développement |
-| `pnpm test` | Tests de la simulation |
+| `pnpm test` | Tests de la simulation, des commandes et du jeu en ligne |
 | `pnpm typecheck` | Vérification des types |
 | `pnpm build` | Build de production dans `dist/` |
 
@@ -42,9 +42,9 @@ Le niveau change les chances de réussite, par rapport au niveau normal :
 
 Un tir parfait entre à tous les niveaux.
 
-En cours de partie, Échap ouvre le menu et met le jeu en pause.
+En cours de partie, Échap ouvre le menu et met le jeu en pause, sauf en ligne.
 
-Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu prends la main sur le receveur.
+En solo, tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu prends la main sur le receveur.
 
 | Action | Clavier | Souris |
 |---|---|---|
@@ -98,22 +98,55 @@ Tu contrôles tous les joueurs à tour de rôle : dès qu'une passe part, tu pre
 - À chaque série, le ballon a droit à un seul rebond au sol ou sur un meuble : le joueur le plus proche essaie alors de le reprendre. Le post-it de la cagnotte indique si ce rebond est encore permis. Il revient à la série suivante, après un panier comme après un ballon perdu. Un ballon d'engagement qui retombe ne le consomme pas.
 - Un panier rapporte cagnotte × multiplicateur. Au rebond suivant, la série est perdue, mais pas le score.
 
+## Jouer à plusieurs
+
+Le menu propose **Multijoueur** : chacun joue sur son écran, avec son propre personnage. On choisit un pseudo, puis :
+
+- **Créer une partie** : choisis le lieu, la vitesse et le niveau. Un code de 5 caractères s'affiche en jeu et dans le menu Échap : donne-le aux autres.
+- **Rejoindre** : tape le code reçu, même en pleine partie.
+
+Les règles sont celles du solo, et le score est commun. Ce qui change :
+
+- Il y a 6 places. Un septième joueur voit « Partie complète ».
+- Tu ne frappes que les ballons qui sont pour toi. Le reste du temps, tu peux préparer ta visée. Le jeu attend un joueur inactif sans limite de temps.
+- Seul dans la partie, tu t'entraînes au tir : lève le ballon, puis tire. Aucun point n'est compté.
+- Échap ouvre le menu sans arrêter la partie, et permet de la quitter.
+- Si un joueur quitte la partie avec le ballon, un autre engage et la cagnotte est gardée. Si sa connexion est coupée, il est retiré au bout de 10 s ; entre-temps le ballon tombe, et la série peut être perdue.
+- Si le créateur part, la partie s'arrête pour tout le monde.
+- Le meilleur score en ligne est séparé de celui du solo.
+
+La partie tourne dans le navigateur de la personne qui l'a créée, même si son onglet est caché. Les autres s'y connectent directement (WebRTC). Le service public de [PeerJS](https://peerjs.com) sert à se trouver grâce au code, et de relais si la connexion directe est impossible. Il est gratuit, donc sans garantie, et certains réseaux d'entreprise bloquent ce type de connexion.
+
+Tout le monde doit ouvrir la même version du jeu :
+
+- **Par Internet** : mets le contenu de `dist/` (`pnpm build`) sur n'importe quel hébergement statique, en HTTPS.
+- **Sur le réseau local** : `pnpm dev --host`, puis ouvre l'adresse affichée. Sans HTTPS, le navigateur peut refuser la copie automatique du code, qui reste alors à recopier à la main.
+
 ## Organisation du code
 
-- `src/sim/` : règles et physique, en TypeScript pur, sans Babylon ni DOM. `step(state, commands)` avance d'un tick (120 par seconde). L'état est sérialisable et une partie est rejouable à partir de sa graine : c'est la base prévue pour le jeu en ligne.
+- `src/sim/` : règles et physique, en TypeScript pur, sans Babylon ni DOM. `step(state, commands)` avance d'un tick (120 par seconde). L'état est sérialisable et une partie est rejouable à partir de sa graine : c'est la base du jeu en ligne.
 - `src/sim/config.ts` : tous les réglages de gameplay.
 - `src/sim/field.ts` : le terrain de chaque lieu, c'est-à-dire les places des joueurs autour de la poubelle et les meubles sur lesquels rebondit un ballon manqué ou perdu.
+- `src/sim/roster.ts` : arrivées et départs en cours de partie. `players` a une case par place, vide s'il n'y a personne ; `active` désigne toujours un joueur présent.
 - `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`.
 - `src/sim/math.ts` : petits calculs partagés avec l'affichage (distance au sol, bornes, adoucissement).
 - `src/sim/chase.ts` : le ballon libre, après un tir manqué, une passe complètement ratée ou un rebond. Son trajet est prévu avec la physique de la partie, puis le joueur le plus proche choisit où le reprendre. Réglé par `CHASE` dans `config.ts`, et les passes ratées par `FLUB`.
 - `src/sim/superShot.ts` : le super-tir, de l'élan à l'impact. Vitesse, élan et part d'esquives sont réglés par `SUPER` dans `config.ts`.
-- `src/game/settings.ts` : les réglages d'une nouvelle partie et leurs valeurs par défaut. Ce que change chaque niveau est dans `DIFFICULTY` (`config.ts`). La vitesse n'accélère que l'écoulement du temps, dans `main.ts` : la simulation n'en sait rien.
+- `src/game/settings.ts` : les réglages d'une nouvelle partie et leurs valeurs par défaut. Ce que change chaque niveau est dans `DIFFICULTY` (`config.ts`). La vitesse n'accélère que l'écoulement du temps, dans `session.ts` : la simulation n'en sait rien.
+- `src/game/session.ts` : fait avancer une partie et donne à l'affichage ce qu'il doit montrer. Il y a trois sessions derrière la même interface : en solo (ici), chez le créateur et chez un invité (dans `src/net/`). `main.ts` ne sait pas laquelle tourne. Le ralenti sur les tirs est dans `slowMotion.ts`.
+- `src/net/` : le jeu en ligne.
+  - `protocol.ts` : les messages et leur vérification. Augmente `PROTOCOL_VERSION` dès qu'un message, l'état du jeu ou une règle change : deux versions différentes refusent alors de jouer ensemble.
+  - `transport.ts` : les liaisons entre navigateurs, avec PeerJS, chargé seulement en ligne.
+  - `host.ts` : la partie du créateur, qui fait autorité. Elle envoie l'état 10 fois par seconde, et à chaque frappe ou événement.
+  - `guest.ts` et `replay.ts` : l'invité rejoue ce flux avec un léger décalage, qui dépend de sa connexion. Chaque frappe porte l'instant qu'il voyait en appuyant : elle est jugée sur ce qu'il avait à l'écran.
+  - `ticker.ts` : le minuteur qui continue onglet caché.
+  - `testing.ts` : un réseau simulé, avec latence et irrégularités, pour les tests.
 - `src/render/` : scène Babylon.
   - Personnages (`characters.ts`) : modèles 3D animés. Leurs animations sont lues image par image (`pose.ts`) d'après l'état du jeu, et la frappe suit le tick de contact (`kick.ts`). Les jambes sont ensuite pliées par le calcul pour que le pied ou la cuisse rencontre le ballon là où il est, pied d'appui planté. Les gestes spéciaux sont dans `specials.ts`, les poses du super-tir dans `superShot.ts`.
   - Feu du super-tir (`fire.ts`) : flammes, traîne, onde de choc et étincelles. Les traits de vitesse sont dans `src/ui/speedLines.ts`.
   - Décor : construit dans le code, sans fichier à charger (sauf les photos du parquet et des murs de l'essai réaliste, dans `src/assets/textures/`). Chaque lieu est décrit dans `venues.ts` (décor, ambiance, poubelle) et construit à son premier affichage. `reception.ts` contient « Le bureau », un couloir reproduit d'après photos. Pour « L'accueil », `room.ts` place les murs, le sol et les meubles de `furniture.ts`, `city.ts` la vue par la fenêtre. Les images (parquet, tapis, écrans, affiches) sont dessinées dans `textures.ts`. `shapes.ts` fusionne les pièces : un seul objet à dessiner par matériau.
   - Lumière et image : les lampes de jeu sont dans `scene.ts`, celles de chaque lieu dans `realism.ts`. `effects.ts` ajoute les reflets, l'ombre des creux et les halos. Si le jeu saccade, `quality.ts` baisse la définition.
-  - La caméra (`camera.ts`) et le ralenti sur les tirs (`slowMotion.ts`) se figent si le système demande de réduire les animations.
+  - La caméra (`camera.ts`) se fige si le système demande de réduire les animations, comme le ralenti sur les tirs en solo. En ligne, ce ralenti est le même pour tous.
 - `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`. Essai réaliste : personnage de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; textures de [Poly Haven](https://polyhaven.com), CC0, détaillées dans `src/assets/textures/CREDITS.md`.
 - `src/input/` : clavier et souris, traduits en commandes.
-- `src/ui/` : affichage du score (`hud.ts`) et menu (`menu.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.
+- `src/ui/` : affichage du score (`hud.ts`), menu (`menu.ts`), pseudos au-dessus des têtes (`nameTags.ts`) et code de partage (`share.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.

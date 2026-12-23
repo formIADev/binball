@@ -1,5 +1,7 @@
 import { DT, PASS_POWER } from '../sim/config';
 import { clamp } from '../sim/math';
+import { playerAt } from '../sim/roster';
+import type { Controls } from '../game/session';
 import type { Command, GameState, PassStyle } from '../sim/types';
 
 /**
@@ -11,23 +13,27 @@ type Press =
   | { time: number; kind: 'pass'; since: number; style: PassStyle };
 type ServeMove = 'roll' | 'lift';
 
-export interface LocalController {
-  /**
-   * Écoute ou ignore clavier et souris, et oublie ce qui était en cours. `speed` est la vitesse
-   * du jeu : la charge d'une passe la suit, comme tout le reste. `foreshortening` : à quel point la
-   * perspective du lieu écarte à l'écran les joueurs du premier plan, pour viser aux flèches.
-   */
-  listen(active: boolean, speed?: number, foreshortening?: number): void;
-  /** Coéquipier visé pour le prochain appui. */
-  readonly target: number;
+/** Ce qui change d'une partie à l'autre. */
+export interface Setting {
+  /** Place du joueur, ou null s'il les contrôle toutes à tour de rôle. */
+  me: number | null;
+  /** Vitesse du jeu : la charge d'une passe la suit, comme tout le reste. */
+  speed: number;
+  /** À quel point la perspective du lieu écarte à l'écran les joueurs du premier plan, pour viser aux flèches. */
+  foreshortening: number;
+}
+
+export interface LocalController extends Controls {
+  /** Écoute ou ignore clavier et souris, et oublie ce qui était en cours. */
+  listen(active: boolean, setting?: Partial<Setting>): void;
+  /** Coéquipier visé pour le prochain appui, ou null s'il n'y a personne d'autre. */
+  readonly target: number | null;
   /** Type de passe choisi, selon la touche maintenue. Gardé pendant la charge si elle est relâchée. */
   readonly style: PassStyle;
   /** Puissance de la passe en cours de charge à l'instant `now`, ou null si aucune ne se prépare. */
   charge(state: GameState, now: number): number | null;
-  /** Garde la visée valide : le joueur actif change à chaque passe. */
+  /** Garde la visée valide : seul, on change de joueur à chaque passe ; en ligne, des coéquipiers arrivent et partent. */
   sync(state: GameState): void;
-  /** Commandes dont l'instant est antérieur à `time`, à appliquer au tick courant. */
-  take(state: GameState, time: number): Command[];
 }
 
 /** Codes physiques : KeyA est la touche Q d'un clavier AZERTY. */
@@ -48,7 +54,7 @@ const SERVE_MOVES: Record<PassStyle, ServeMove | null> = { direct: 'roll', lob: 
 const LEFT_BUTTON = 'mouse-left';
 
 /** Le ballon est au sol, et le joueur n'a pas fini de l'engager. */
-const isServing = (state: GameState | null) => state?.phase === 'service' && (state.serve?.liftTick ?? null) === null;
+const isServing = ({ phase, serve }: GameState) => phase === 'service' && (serve?.liftTick ?? null) === null;
 
 /**
  * Puissance d'une passe tenue de `since` à `until`. La charge repart de zéro quand le ballon
@@ -63,8 +69,8 @@ function powerOf(state: GameState, since: number, until: number, speed: number):
 }
 
 /**
- * Traduit clavier et souris en commandes pour le joueur actif. La simulation ignore
- * qui est humain : cette règle « un humain contrôle tout le monde » ne vit qu'ici.
+ * Traduit clavier et souris en commandes : pour ma place en ligne, pour le joueur actif sinon. La simulation
+ * ignore qui est humain : la règle « un humain contrôle tout le monde » ne vit qu'ici.
  */
 export function createLocalController(
   surface: HTMLElement,
@@ -73,9 +79,8 @@ export function createLocalController(
   const presses: Press[] = [];
   let latest: GameState | null = null;
   let active = true;
-  let gameSpeed = 1;
-  let perspective = 0.01;
-  let target = -1;
+  let setting: Setting = { me: null, speed: 1, foreshortening: 0.01 };
+  let target: number | null = null;
   /** Touches de type maintenues, la plus récente en dernier. */
   const held = new Set<string>();
   /** Passe en cours de charge : la touche ou le bouton tenu, et depuis quand. */
@@ -85,10 +90,14 @@ export function createLocalController(
   /** Dernière position de la souris, ou null si le clavier a visé en dernier. */
   let pointer: { x: number; y: number } | null = null;
 
-  const teammates = (state: GameState) => state.players.map((_, id) => id).filter((id) => id !== state.active);
+  const playerOf = (state: GameState) => setting.me ?? state.active;
+  const isMyTurn = (state: GameState) => playerOf(state) === state.active;
+  const amServing = () => latest !== null && isMyTurn(latest) && isServing(latest);
+  const teammates = (state: GameState) => state.players.flatMap((player, id) => (player && id !== playerOf(state) ? [id] : []));
 
   function aimAtPointer(state: GameState, at: { x: number; y: number }): void {
     let best = Infinity;
+    target = null;
     for (const id of teammates(state)) {
       const spot = playerScreenPosition(id);
       const distance = Math.hypot(spot.x - at.x, spot.y - at.y);
@@ -103,8 +112,12 @@ export function createLocalController(
   function moveAim(state: GameState, direction: -1 | 1): void {
     pointer = null;
     // À nombre pair, les joueurs sont alignés deux à deux : à l'écran, le plus proche paraît plus à l'extérieur.
-    const across = (id: number) => state.players[id]!.home.x * (1 - perspective * state.players[id]!.home.z);
+    const across = (id: number) => {
+      const { home } = playerAt(state, id);
+      return home.x * (1 - setting.foreshortening * home.z);
+    };
     const ordered = teammates(state).sort((a, b) => across(a) - across(b));
+    if (target === null || !ordered.length) return;
     const next = ordered.indexOf(target) + direction + ordered.length;
     target = ordered[next % ordered.length]!;
   }
@@ -133,13 +146,15 @@ export function createLocalController(
     charging = null;
   }
 
-  function commandOf(press: Press, state: GameState): Command {
+  /** Null si ce n'est pas à moi de jouer, ou s'il n'y a personne à viser. */
+  function commandOf(press: Press, state: GameState): Command | null {
+    if (!isMyTurn(state)) return null;
     const playerId = state.active;
     switch (press.kind) {
       case 'pass':
-        return { playerId, kind: 'pass', target, style: press.style, power: powerOf(state, press.since, press.time, gameSpeed) };
+        return target === null ? null : { playerId, kind: 'pass', target, style: press.style, power: powerOf(state, press.since, press.time, setting.speed) };
       case 'super':
-        return { playerId, kind: 'super', target };
+        return target === null ? null : { playerId, kind: 'super', target };
       default:
         return { playerId, kind: press.kind };
     }
@@ -160,7 +175,7 @@ export function createLocalController(
       event.preventDefault();
       if (event.repeat) return;
       // Une touche qui engage ne choisit pas la passe : encore tenue au moment de passer, elle surprendrait.
-      const move = isServing(latest) ? SERVE_MOVES[style] : null;
+      const move = amServing() ? SERVE_MOVES[style] : null;
       if (move) {
         presses.push({ time: timeOf(event), kind: move });
         return;
@@ -195,7 +210,7 @@ export function createLocalController(
     point(event);
     if (event.button === 0) chargePass(event, LEFT_BUTTON);
     if (event.button !== 2) return;
-    rolling = isServing(latest);
+    rolling = amServing();
     if (rolling) presses.push({ time: timeOf(event), kind: 'roll' });
     else shoot(event, 'shot');
   });
@@ -209,10 +224,9 @@ export function createLocalController(
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
 
   return {
-    listen(next, speed = gameSpeed, foreshortening = perspective) {
-      perspective = foreshortening;
+    listen(next, changes) {
+      setting = { ...setting, ...changes };
       active = next;
-      gameSpeed = speed;
       releaseAll();
       presses.length = 0;
     },
@@ -223,20 +237,24 @@ export function createLocalController(
       return currentStyle();
     },
     charge(state, now) {
-      const ready = state.phase === 'rally' && !state.attemptUsed;
-      return charging && ready ? powerOf(state, charging.since, now, gameSpeed) : null;
+      const ready = state.phase === 'rally' && !state.attemptUsed && target !== null && isMyTurn(state);
+      return charging && ready ? powerOf(state, charging.since, now, setting.speed) : null;
     },
     sync(state) {
       latest = state;
-      if (target !== state.active && state.players[target]) return;
-      if (pointer) aimAtPointer(state, pointer);
-      else target = (state.active + 2) % state.players.length;
+      const { length } = state.players;
+      const own = playerOf(state);
+      if (target !== null && target !== own && state.players[target]) return;
+      if (pointer) return aimAtPointer(state, pointer);
+      // Deux places plus loin, ou la suivante qui soit prise.
+      const steps = (id: number) => (id - own - 2 + 2 * length) % length;
+      target = teammates(state).sort((a, b) => steps(a) - steps(b))[0] ?? null;
     },
     take(state, time) {
       const commands: Command[] = [];
       while (presses[0] && presses[0].time <= time) {
-        const press = presses.shift()!;
-        commands.push(commandOf(press, state));
+        const command = commandOf(presses.shift()!, state);
+        if (command) commands.push(command);
       }
       return commands;
     },

@@ -140,8 +140,8 @@ export interface CharactersView {
   react(mood: 'joy' | 'dismay'): void;
   /** Oublie les gestes en cours, pour une nouvelle partie. */
   reset(): void;
-  /** Les personnages au-delà de `positions` sont cachés. */
-  update(state: GameState, positions: readonly Vec3[], seconds: number): void;
+  /** Un personnage sans position est caché, et oublie ses gestes : quelqu'un d'autre prendra peut-être sa place. */
+  update(state: GameState, positions: readonly (Vec3 | undefined)[], seconds: number): void;
 }
 
 interface Rig extends Motion {
@@ -220,6 +220,7 @@ export async function buildCharacters(stage: Stage, count: number): Promise<Char
 
       rigs.forEach((rig, id) => {
         const spot = positions[id];
+        if (!spot && rig.root.isEnabled()) Object.assign(rig, atRest());
         rig.root.setEnabled(spot !== undefined);
         if (!spot) return;
         const { poser } = rig;
