@@ -1,14 +1,14 @@
 import { integrate, passAim, passApex, passExcess, passLack, solveLaunch } from './ballistics';
 import { foresee, planChase, reactionTicks, readTickOf } from './chase';
 import { collideBody, enteredBin, resolveCollisions } from './collisions';
-import { BALL, BIN, BODY, CHASE, DIFFICULTY, DT, FLUB, PASSES, PASS_POWER, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SERVICE, SHOT_SPREAD, SPECIALS, SUPER, TICK_RATE, TIMING, TOUCHES, TRICK, TRICKS } from './config';
+import { BALL, BIN, BODY, CEILING, CHASE, DIFFICULTY, DT, FLUB, PASSES, PASS_POWER, PERFECT_FACTOR, PLAY, PLAYER_COUNT, SERVICE, SHOT_SPREAD, SPECIALS, SUPER, TICK_RATE, TIMING, TOUCHES, TRICK, TRICKS } from './config';
 import { OPEN_FIELD, type Field } from './field';
 import { awayFromBin, clamp, flatDistance } from './math';
 import { aimFor, isSpecial, planReception, planTouch, playableSpot, strain, walkPlayer, type ReceptionPlan } from './receive';
 import { nextRandom, randomInDisc } from './rng';
 import { addPlayer, isAlone, nearestPlayer, playerAt, standAt, suspendRally } from './roster';
 import { advanceSuper, chargeSuper, moveSuperBall } from './superShot';
-import type { Command, Difficulty, Flight, GameEvent, GameState, LooseCause, Player, Quality, SpecialTouch, Strike, Touch, Trick, Vec3 } from './types';
+import type { Command, Difficulty, Flight, GameEvent, GameState, LooseCause, PassStyle, Player, Quality, SpecialTouch, Strike, Touch, Trick, Vec3 } from './types';
 
 /** En dessous, le ballon roule contre la poubelle plus qu'il ne la percute. */
 const RIM_EVENT_SPEED = 0.4;
@@ -188,6 +188,10 @@ const SHOT_GOAL = {
   apex: PLAY.shotApex,
 };
 
+/** Une cloche trop appuyée part parfois au plafond. Les autres passes ne tirent rien au sort. */
+const hitsCeiling = (state: GameState, style: PassStyle, power: number): boolean =>
+  style === 'lob' && power >= CEILING.power && nextRandom(state) < CEILING.share;
+
 function passGoal(state: GameState, { style, target, power: asked }: Extract<Strike, { kind: 'pass' }>) {
   const power = clamp(asked);
   const { points, spread: spreads } = PASSES[style];
@@ -201,7 +205,7 @@ function passGoal(state: GameState, { style, target, power: asked }: Extract<Str
     excess: passExcess(power),
     hurry: passLack(power),
     ideal: passAim(from, playerAt(state, target).home, style, power),
-    apex: passApex(from.y, style, power),
+    apex: hitsCeiling(state, style, power) ? CEILING.apex : passApex(from.y, style, power),
   };
 }
 
@@ -315,6 +319,7 @@ function setLoose(state: GameState, flight: Pick<Flight, 'from' | 'contactTick' 
 /** Ce qui vient de rendre le ballon libre, ou null. `arrived` : un tir vient d'atteindre la poubelle. */
 function looseCause({ phase, tick }: GameState, flight: Flight, events: readonly GameEvent[], arrived: boolean): LooseCause | null {
   if (happened(events, 'flub')) return 'flub';
+  if (happened(events, 'ceiling')) return 'ceiling';
   // Le joueur qui court déjà après le ballon avait peut-être prévu de le prendre après ce rebond.
   if (happened(events, 'bounce')) return flight.kind === 'loose' && flight.contactTick > tick ? null : 'bounce';
   if (phase !== 'shot' || tick > flight.contactTick) return null;
@@ -342,7 +347,8 @@ function chase(state: GameState, events: GameEvent[]): void {
   }
   if (cause === 'shot' && !arrived && tick + path.landing > flight.contactTick + HANG_TICKS) return;
 
-  const chaser = nearestPlayer(players, path.points.at(-1)!);
+  // Une passe au plafond est rattrapée par un autre que le passeur. Il y en a toujours un : celui qui l'attendait.
+  const chaser = nearestPlayer(players, path.points.at(-1)!, cause === 'ceiling' ? flight.from : null);
   const reaction = reactionTicks(state.difficulty);
   const { stance, contactTicks, contactPoint } = planChase(playerAt(state, chaser), path, reaction, obstacles);
   setLoose(state, {
@@ -391,6 +397,7 @@ function moveBall(state: GameState, events: GameEvent[]): void {
   const loose = lost || (state.flight !== null && (state.flight.kind === 'loose' || state.tick >= state.flight.contactTick));
   const contacts = resolveCollisions(state.ball, state.superShot ? SUPER.wallBounce : BALL.wallBounce, loose ? state.obstacles : []);
   if (contacts.binSpeed > RIM_EVENT_SPEED) events.push({ type: 'rim', speed: contacts.binSpeed });
+  if (contacts.ceilingSpeed > 0 && state.phase === 'rally') events.push({ type: 'ceiling', speed: contacts.ceilingSpeed });
   if (contacts.floor && state.phase !== 'pause') {
     if (state.flight?.kind === 'lift') {
       events.push({ type: 'fumble', playerId: state.active });

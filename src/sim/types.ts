@@ -78,8 +78,8 @@ export interface Player {
   v: Vec3;
 }
 
-/** Pourquoi un joueur court après le ballon : tir manqué, passe complètement ratée ou rebond au sol. */
-export type LooseCause = 'shot' | 'flub' | 'bounce';
+/** Pourquoi un joueur court après le ballon : tir manqué, passe complètement ratée, passe au plafond ou rebond au sol. */
+export type LooseCause = 'shot' | 'flub' | 'ceiling' | 'bounce';
 
 /** Ce que le receveur prévoit de faire, décidé dès la frappe de la passe. */
 export interface Reception {
@@ -195,6 +195,8 @@ export type GameEvent =
   | { type: 'superImpact'; playerId: number; outcome: 'hit' | 'dodged' }
   /** La passe du joueur, frappée juste avant, est complètement ratée. */
   | { type: 'flub'; playerId: number; way: 'behind' | 'feet' }
+  /** Une passe en cloche trop forte touche le plafond, à cette vitesse. */
+  | { type: 'ceiling'; speed: number }
   /** Ce joueur court après un ballon libre. */
   | { type: 'loose'; playerId: number; cause: LooseCause }
   /** Le ballon touche le sol, mais peut encore être repris : l'unique rebond permis par série. */

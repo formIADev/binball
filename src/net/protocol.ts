@@ -5,7 +5,7 @@ import type { Ball, Command, GameEvent, GameState, PassStyle, Player, Quality, R
  * À augmenter dès qu'un message ou une règle de `src/sim/` change : l'invité prévoit la suite avec sa propre
  * simulation, qui doit être celle du créateur. `hello` et `refused` gardent toujours la même forme.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Réglages communs. Le nombre de joueurs dépend de qui arrive. */
 export type OnlineSettings = Omit<GameSettings, 'players'>;
@@ -207,7 +207,8 @@ const event = tagged<'type', GameEvent>('type', {
   superStrike: object({ playerId: seat, target: seat }),
   superImpact: object({ playerId: seat, outcome: oneOf('hit', 'dodged') }),
   flub: object({ playerId: seat, way: oneOf('behind', 'feet') }),
-  loose: object({ playerId: seat, cause: oneOf('shot', 'flub', 'bounce') }),
+  loose: object({ playerId: seat, cause: oneOf('shot', 'flub', 'ceiling', 'bounce') }),
+  ceiling: object({ speed: number(0, 1000) }),
   bounce: nothing,
   miss: object({ playerId: seat }),
   rim: object({ speed: number(0, 1000) }),

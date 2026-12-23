@@ -10,7 +10,7 @@ Le jeu fabrique ses sons lui-même (`src/audio/synth.ts`). Pour en mettre un vra
 | `kick.mp3` | Frappe du pied | Fabriqué |
 | `touch.mp3` | Ballon joué de la cuisse, du genou ou de la tête, ou levé pour engager | Fabriqué |
 | `kiss.mp3` | Bisou de la « bijou » | Fabriqué |
-| `bounce.mp3` | Rebond au sol, sur un meuble ou un mur | Fabriqué |
+| `bounce.mp3` | Rebond au sol, sur un meuble, un mur ou au plafond | Fabriqué |
 | `rim.mp3` | Ballon contre la poubelle | Fabriqué |
 | `basket.mp3` | Panier | Fabriqué |
 | `charge.mp3` | Élan du super-tir | Fabriqué |

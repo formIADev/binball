@@ -13,9 +13,9 @@ export function playerAt({ players }: Pick<GameState, 'players'>, id: number): P
 
 export const isAlone = ({ players }: GameState): boolean => players.filter(Boolean).length === 1;
 
-/** Joueur présent le plus proche d'un point du sol. */
-export function nearestPlayer(players: GameState['players'], spot: Place): number {
-  const gaps = players.map((player) => (player ? flatDistance(player.p, spot) : Infinity));
+/** Joueur présent le plus proche d'un point du sol. `except` : un joueur à écarter, s'il en reste un autre. */
+export function nearestPlayer(players: GameState['players'], spot: Place, except: number | null = null): number {
+  const gaps = players.map((player, id) => (player && id !== except ? flatDistance(player.p, spot) : Infinity));
   return gaps.indexOf(Math.min(...gaps));
 }
 

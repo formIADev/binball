@@ -73,6 +73,7 @@ En solo, tu contrôles tous les joueurs à tour de rôle : dès qu'une passe par
   - Sous le trait : passe trop courte. Le receveur sprinte pour la sauver, et n'y arrive pas toujours.
   - Au trait : le ballon arrive sur lui.
   - Au-dessus : passe de plus en plus tendue, rapide et imprécise.
+  - Au-delà des trois quarts de la barre, une passe en cloche touche le plafond environ trois fois sur dix. Le ballon retombe avant le receveur : le joueur le plus proche, autre que le passeur, sprinte pour le reprendre. Il y arrive presque toujours si le rebond au sol est encore permis, moins souvent sinon. Comme pour tout ballon libre, la série continue sans augmenter.
 - La charge repart de zéro à chaque frappe, et quand le ballon d'engagement est levé.
 - Tirer pendant la charge annule la passe, super-tir compris.
 - Aucune passe n'arrive pile sur le pied, même parfaite. Le receveur se déplace seul, mais il n'a pas toujours le temps de bien se placer :
@@ -146,7 +147,7 @@ Tout le monde doit ouvrir la même version du jeu :
 - `src/sim/roster.ts` : arrivées et départs en cours de partie. `players` a une case par place, vide s'il n'y a personne ; `active` désigne toujours un joueur présent.
 - `src/sim/receive.ts` : déplacement du receveur et choix du geste (pied, jambe tendue, cuisse). Les gestes spéciaux sont tirés au sort dans `step.ts`, et réglés par `SPECIALS` dans `config.ts`. Ceux que le joueur demande avec E y sont préparés par `prepareTrick`, et réglés par `TRICKS` et `TRICK`.
 - `src/sim/math.ts` : petits calculs partagés avec l'affichage (distance au sol, bornes, adoucissement).
-- `src/sim/chase.ts` : le ballon libre, après un tir manqué, une passe complètement ratée ou un rebond. Son trajet est prévu avec la physique de la partie, puis le joueur le plus proche choisit où le reprendre. Réglé par `CHASE` dans `config.ts`, et les passes ratées par `FLUB`.
+- `src/sim/chase.ts` : le ballon libre, après un tir manqué, une passe complètement ratée, une passe au plafond ou un rebond. Son trajet est prévu avec la physique de la partie, puis le joueur le plus proche choisit où le reprendre. Réglé par `CHASE` dans `config.ts`, les passes ratées par `FLUB`, et celles qui touchent le plafond par `CEILING`.
 - `src/sim/superShot.ts` : le super-tir, de l'élan à l'impact. Vitesse, élan et part d'esquives sont réglés par `SUPER` dans `config.ts`.
 - `src/game/settings.ts` : les réglages d'une nouvelle partie et leurs valeurs par défaut. Ce que change chaque niveau est dans `DIFFICULTY` (`config.ts`). La vitesse n'accélère que l'écoulement du temps, dans `session.ts` : la simulation n'en sait rien.
 - `src/game/session.ts` : fait avancer une partie et donne à l'affichage ce qu'il doit montrer. Il y a trois sessions derrière la même interface : en solo (ici), chez le créateur et chez un invité (dans `src/net/`). `main.ts` ne sait pas laquelle tourne. Le ralenti sur les tirs est dans `slowMotion.ts`.

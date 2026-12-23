@@ -44,6 +44,11 @@ describe('état envoyé par le créateur', () => {
     expect([...phases].sort()).toEqual(['pause', 'rally', 'service', 'shot', 'super']);
   });
 
+  it('raconte une passe au plafond', () => {
+    const events: GameEvent[] = [{ type: 'ceiling', speed: 2.8 }, { type: 'loose', playerId: 0, cause: 'ceiling' }];
+    expect(readHostMessage(JSON.stringify(snapshotOf(game(), events)))).toMatchObject({ events });
+  });
+
   it('est rejeté s’il est faux ou absurde', () => {
     const valid = snapshotOf(game());
     expect(readHostMessage(JSON.stringify(valid))).not.toBeNull();

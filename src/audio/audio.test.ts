@@ -61,6 +61,14 @@ describe('sons des événements', () => {
   });
 });
 
+it('une passe au plafond s’entend, d’autant plus qu’elle tape fort', () => {
+  const state = createGame(1, 5, OPEN_FIELD, 'normal');
+  const [soft, hard] = [2, 4].map((speed) => cuesFor({ type: 'ceiling', speed }, state, 1)[0]!);
+  expect(soft).toMatchObject({ sound: 'bounce' });
+  expect(soft!.volume).toBeGreaterThan(0.2);
+  expect(hard!.volume).toBeGreaterThan(soft!.volume);
+});
+
 describe('chocs non annoncés', () => {
   /** Écoute la suite d'une partie, à 60 images par seconde. */
   function listenTo(state: GameState, ticks: number): string[] {

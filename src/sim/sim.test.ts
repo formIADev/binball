@@ -327,7 +327,7 @@ describe('engagement', () => {
 describe('dosage d’une passe', () => {
   const { enough } = PASS_POWER;
 
-  /** Passes au timing constant, après une passe bien dosée. */
+  /** Passes au timing constant, après une passe bien dosée. Celles qui touchent le plafond sont à part : voir `chase.test.ts`. */
   function sample(style: PassStyle, power: number, offset = 0, count = 400) {
     let missed = 0;
     let played = 0;
@@ -339,15 +339,18 @@ describe('dosage d’une passe', () => {
       kickOff(state, 1 + (seed % 4), 'lob');
       const target = (state.active + 1 + ((seed >> 2) % 4)) % PLAYER_COUNT;
       if (flubbed(playAt(state, { kind: 'pass', target, style, power }, offset))) continue;
-      played++;
       const { startTick, contactTick, contactPoint } = state.flight!;
       const receiver = state.players[target]!;
-      ticks += contactTick - startTick;
-      gap += Math.hypot(contactPoint.x - receiver.home.x, contactPoint.z - receiver.home.z);
+      let fastest = 0;
       const events = advance(state, () => {
-        top = Math.max(top, Math.hypot(receiver.v.x, receiver.v.z));
+        fastest = Math.max(fastest, Math.hypot(receiver.v.x, receiver.v.z));
         return state.tick > contactTick;
       });
+      if (has(events, 'ceiling')) continue;
+      played++;
+      ticks += contactTick - startTick;
+      gap += Math.hypot(contactPoint.x - receiver.home.x, contactPoint.z - receiver.home.z);
+      top = Math.max(top, fastest);
       if (types(events).includes('miss')) missed++;
     }
     return { missed: missed / played, seconds: ticks / played / TICK_RATE, gap: gap / played, top };

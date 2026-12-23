@@ -22,7 +22,8 @@ export const GAME_SPEED = 1.3;
 export const PLAYER_COUNT = 5;
 export const GRAVITY = 6 * GAME_SPEED ** 2;
 
-export const ROOM = { halfX: 5.5, halfZ: 5, height: 3.5 } as const;
+/** `height` : le plafond, au ras de celui qu'on voit dans le couloir (`CEILING` dans `render/reception.ts`). */
+export const ROOM = { halfX: 5.5, halfZ: 5, height: 3.42 } as const;
 
 export const BIN = {
   height: 0.45,
@@ -59,7 +60,7 @@ export const PLAY = {
   circleRadius: 3,
   shotApex: 2.4,
   kickHeight: 0.85,
-  /** Aucune passe ne monte plus haut : elle toucherait le plafond. */
+  /** Aucune passe ne monte plus haut, sauf celles qui touchent le plafond (`CEILING`). */
   maxApex: 3.2,
   /** Distance maximale que le receveur parcourt autour du point visé par la passe, sa place si elle est bien dosée. Au-delà, il toucherait les meubles. */
   stepRadius: 0.9,
@@ -201,6 +202,21 @@ export const PASS_POWER = {
   maxShortShare: 0.6,
   /** Dispersion ajoutée à pleine puissance, en proportion de celle du timing. */
   spread: 0.25,
+} as const;
+/**
+ * Passe en cloche trop appuyée : elle touche parfois le plafond. Le ballon retombe alors avant le receveur,
+ * et un autre joueur que le passeur court le reprendre.
+ */
+export const CEILING = {
+  /** Puissance à partir de laquelle c'est possible, bien au-dessus du bon dosage. */
+  power: 0.75,
+  /** Part de ces passes qui touchent le plafond. */
+  share: 0.3,
+  /**
+   * Sommet qu'aurait la passe sans plafond. Plus il est haut, plus le ballon tape fort, donc plus il redescend
+   * vite : le temps de le reprendre diminue.
+   */
+  apex: 3.7,
 } as const;
 /**
  * Super-tir : le joueur se lève le ballon, prend son élan, puis le frappe de toutes ses forces

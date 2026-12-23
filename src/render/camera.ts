@@ -180,7 +180,7 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
         punch = SUPER_PUNCH;
       }
       if (event.type === 'superImpact' && event.outcome === 'hit') shake(SUPER_SHAKE);
-      if (event.type === 'rim') shake(Math.min(0.7, 0.3 + event.speed / 10));
+      if (event.type === 'rim' || event.type === 'ceiling') shake(Math.min(0.7, 0.3 + event.speed / 10));
       if (event.type === 'floor') shake(FLOOR_SHAKE);
       if (event.type === 'basket') {
         shake(BASKET_SHAKE);

@@ -80,6 +80,33 @@ describe('créateur et invités', () => {
     }
   });
 
+  it('voient la même passe au plafond, et le même joueur courir après', async () => {
+    const table = createTable({ seed: 4, error: human(4), shotShare: 0 });
+    const truth = new Map<number, ReturnType<typeof comparable>>();
+    let complete = false;
+    const guests = [];
+    for (const name of ['Léa', 'Tom']) {
+      guests.push(await table.join(name, { rtt: 80, jitter: 20 }, (state) => {
+        if (complete) expect(comparable(state)).toEqual(truth.get(state.tick));
+      }));
+    }
+    for (const { bot } of [table.host, ...guests]) {
+      const take = bot.take.bind(bot);
+      bot.take = (state, time) => {
+        if (bot === table.host.bot) truth.set(state.tick, comparable(state));
+        return take(state, time).map((command) => (command.kind === 'pass' ? { ...command, style: 'lob', power: 1 } : command));
+      };
+    }
+    await table.wait(1000);
+    complete = true;
+    await table.wait(30_000);
+    for (const { shown } of guests) {
+      expect(shown.filter(({ type }) => type === 'ceiling').length).toBeGreaterThan(3);
+      expect(shown).toContainEqual(expect.objectContaining({ type: 'loose', cause: 'ceiling' }));
+      expect(story(table.host.shown)).toContain(story(shown));
+    }
+  });
+
   it('retrouvent le même état après des retards bien plus grands que la marge', async () => {
     const table = createTable({ seed: 5, error: human(5) });
     const guest = await table.join('Léa', { rtt: 60, jitter: 200 });

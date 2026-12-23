@@ -195,9 +195,15 @@ export function createHud(root: HTMLElement): Hud {
           if (isMe(event.playerId)) say(event.way === 'behind' ? 'Raté ! Derrière toi !' : 'Raté ! Dans les pieds !', 'bad', nameOf(event.playerId));
           else say('Raté !', 'bad', nameOf(event.playerId));
           break;
+        case 'ceiling':
+          dropReason = 'passe au plafond';
+          // Si quelqu'un court le reprendre, `loose` le dit aussitôt après.
+          say('Au plafond !', 'poor');
+          break;
         case 'loose':
           loose = true;
           if (event.cause === 'shot') chase('À côté !', event.playerId);
+          if (event.cause === 'ceiling') chase('Au plafond !', event.playerId);
           break;
         case 'bounce':
           dropReason = 'deuxième rebond';

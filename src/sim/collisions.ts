@@ -8,6 +8,8 @@ export interface Contacts {
   floor: boolean;
   /** Vitesse d'impact sur la poubelle, 0 sans contact. */
   binSpeed: number;
+  /** De même sur le plafond. */
+  ceilingSpeed: number;
 }
 
 /** Rayon de la paroi à la hauteur `y`. */
@@ -33,9 +35,9 @@ export function enteredBin(before: Vec3, after: Vec3): boolean {
 export function resolveCollisions(ball: Ball, wallBounce: number, obstacles: readonly Obstacle[]): Contacts {
   const inside = isInsideBin(ball.p);
   const binSpeed = collideBinShell(ball, inside ? BALL.insideBinBounce : BALL.rimBounce);
-  collideRoom(ball, wallBounce);
+  const ceilingSpeed = collideRoom(ball, wallBounce);
   const landed = obstacles.map((obstacle) => collideObstacle(ball, obstacle, wallBounce)).includes(true);
-  return { floor: collideGround(ball, inside) || landed, binSpeed };
+  return { floor: collideGround(ball, inside) || landed, binSpeed, ceilingSpeed };
 }
 
 /** Axe du corps, au sol : il se tient en retrait de son point de frappe. */
@@ -159,11 +161,14 @@ function collideObstacle({ p, v }: Ball, { min, max }: Obstacle, wallBounce: num
   return onTop;
 }
 
-function collideRoom({ p, v }: Ball, wallBounce: number): void {
+/** Les murs et le plafond. Renvoie la vitesse d'impact sur ce dernier. */
+function collideRoom({ p, v }: Ball, wallBounce: number): number {
   const top = ROOM.height - BALL.radius;
+  let ceilingSpeed = 0;
   if (p.y > top) {
+    ceilingSpeed = Math.abs(v.y);
     p.y = top;
-    v.y = -Math.abs(v.y) * wallBounce;
+    v.y = -ceilingSpeed * wallBounce;
   }
   for (const [axis, half] of [['x', ROOM.halfX], ['z', ROOM.halfZ]] as const) {
     const limit = half - BALL.radius;
@@ -172,6 +177,7 @@ function collideRoom({ p, v }: Ball, wallBounce: number): void {
     p[axis] = side * limit;
     v[axis] = -side * Math.abs(v[axis]) * wallBounce;
   }
+  return ceilingSpeed;
 }
 
 /**

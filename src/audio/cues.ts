@@ -41,6 +41,8 @@ export function cuesFor(event: GameEvent, state: GameState, timeScale: number): 
       return [{ sound: event.outcome === 'hit' ? 'hit' : 'dodge', volume: 1 }];
     case 'rim':
       return [{ sound: 'rim', volume: loudness(event.speed) }];
+    case 'ceiling':
+      return [{ sound: 'bounce', volume: loudness(event.speed) }];
     case 'basket':
       return [{ sound: 'basket', volume: 1 }];
     case 'bounce':

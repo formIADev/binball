@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COUNTS } from '../game/settings';
 import { bodyAxis } from './collisions';
-import { BALL, BODY, FLUB, PASS_POWER, TICK_RATE } from './config';
+import { BALL, BODY, CEILING, FLUB, PASS_POWER, ROOM, TICK_RATE } from './config';
 import { HALLWAY_FIELD, OPEN_FIELD, type Field } from './field';
 import { strain } from './receive';
 import { createGame, step } from './step';
 import { advance, FIELD_CASES, has, kickOff, strike } from './testing';
-import type { Difficulty, GameEvent, GameState, Player, Strike } from './types';
+import type { Difficulty, GameEvent, GameState, PassStyle, Player, Strike } from './types';
 
 /** Appuis en avance, en ticks, qui donnent une frappe bonne ou limite. */
 const GOOD = 10;
@@ -185,6 +185,79 @@ describe('rebond au sol', () => {
     strike(state, { playerId: 2, kind: 'super', target: 4 });
     expect(has(advance(state, () => state.phase === 'pause'), 'floor')).toBe(true);
     expect(state.bounceUsed).toBe(false);
+  });
+});
+
+describe('passe au plafond', () => {
+  /** Passe parfaite, suivie jusqu'au plafond ou jusqu'au receveur. */
+  function attempt(seed: number, style: PassStyle, power: number, count = 5, field: Field = OPEN_FIELD) {
+    const state = createGame(seed, count, field);
+    kickOff(state, 1 + (seed % (count - 1)));
+    const passer = state.active;
+    strike(state, { ...pass(state), style, power } as Strike);
+    const { contactTick } = state.flight!;
+    let highest = 0;
+    const events = advance(state, (latest) => {
+      highest = Math.max(highest, state.ball.p.y);
+      return has(latest, 'ceiling') || state.tick > contactTick;
+    });
+    return { state, events, passer, highest };
+  }
+  const rate = (style: PassStyle, power: number, games = 300) =>
+    Array.from({ length: games }, (_, seed) => attempt(seed, style, power)).filter(({ events }) => has(events, 'ceiling')).length / games;
+
+  it.each([CEILING.power, 1])('arrive environ trois fois sur dix à une cloche forte (puissance %d)', (power) => {
+    expect(CEILING.share).toBe(0.3);
+    expect(Math.abs(rate('lob', power, 1000) - CEILING.share)).toBeLessThan(0.04);
+  });
+
+  it('n’arrive ni à une cloche moins appuyée, ni aux autres passes', () => {
+    expect(rate('lob', CEILING.power - 0.01)).toBe(0);
+    expect(rate('normal', 1)).toBe(0);
+    expect(rate('direct', 1)).toBe(0);
+  });
+
+  it.each(FIELD_CASES)('un autre joueur que le passeur court reprendre le ballon %s, à %i', (_name, count, field) => {
+    let hits = 0;
+    for (let seed = 0; seed < 100; seed++) {
+      const { state, events, passer, highest } = attempt(seed, 'lob', 1, count, field);
+      if (!has(events, 'ceiling')) continue;
+      hits++;
+      expect(highest).toBeCloseTo(ROOM.height - BALL.radius);
+      expect(state.ball.v.y).toBeLessThan(0);
+      // Il va tomber de lui-même dans la poubelle : personne n'a besoin d'y toucher.
+      if (state.phase === 'shot') {
+        expect(has(advance(state, () => state.phase === 'pause'), 'basket')).toBe(true);
+        continue;
+      }
+      expect(state.active).not.toBe(passer);
+      expect(events.slice(-2)).toMatchObject([{ type: 'ceiling' }, { type: 'loose', playerId: state.active, cause: 'ceiling' }]);
+      // La passe au plafond ne compte pas, mais la série continue.
+      expect(state).toMatchObject({ phase: 'rally', pot: 10, multiplier: 1, flight: { kind: 'loose', points: 0 } });
+    }
+    expect(hits).toBeGreaterThan(15);
+  });
+
+  it('se rattrape souvent sans rebond permis, et presque toujours avec', () => {
+    const saved = (bounceUsed: boolean) => {
+      let hits = 0;
+      let caught = 0;
+      for (let seed = 0; seed < 400; seed++) {
+        const state = createGame(seed);
+        state.bounceUsed = bounceUsed;
+        kickOff(state, 1 + (seed % 4));
+        strike(state, { ...pass(state), style: 'lob', power: 1 } as Strike);
+        const { contactTick } = state.flight!;
+        if (!has(advance(state, (latest) => has(latest, 'ceiling') || state.tick > contactTick), 'loose')) continue;
+        hits++;
+        advance(state, () => state.phase === 'pause' || state.tick === state.flight!.contactTick);
+        if (state.phase !== 'pause' && reachable(state)) caught++;
+      }
+      return caught / hits;
+    };
+    expect(saved(false)).toBeGreaterThan(0.95);
+    expect(saved(true)).toBeGreaterThan(0.25);
+    expect(saved(true)).toBeLessThan(0.75);
   });
 });
 
