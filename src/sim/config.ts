@@ -1,4 +1,4 @@
-import type { PassStyle, Quality, SpecialTouch, Touch } from './types';
+import type { Difficulty, PassStyle, Quality, SpecialTouch, Touch } from './types';
 
 /**
  * Tous les réglages de gameplay sont ici. Unités : mètres, secondes.
@@ -207,6 +207,56 @@ export const SUPER = {
   /** Temps mort ensuite, pour que la cible se relève. */
   pauseSeconds: 2.2 / GAME_SPEED,
 } as const;
+
+/**
+ * Ballon libre : tir manqué, passe ratée ou rebond au sol. Le joueur le plus proche sprinte et tend la
+ * jambe pour le reprendre, même s'il n'a aucune chance d'y arriver.
+ */
+export const CHASE = {
+  /** Un tir franchement manqué se voit venir : part du vol avant que le joueur s'élance. */
+  readShare: 0.5,
+  /** Il l'est si le ballon tombe au sol moins de ce temps après son arrivée au rebord. Sinon, il rebondit dessus : suspense. */
+  hang: 0.25,
+  /** Temps avant de se mettre à courir. À augmenter pour que moins de ballons soient sauvés. */
+  reaction: 0.18,
+  /** Le contact laisse au moins ce temps pour frapper, si le ballon le permet. */
+  ready: 0.55,
+  /** Le ballon est joué au plus tard ce temps avant de toucher le sol. */
+  margin: 0.07,
+  /** Part de la portée de la jambe dont le joueur se contente. */
+  comfort: 0.85,
+  /** Il ne s'éloigne pas de la poubelle de plus que ça au-delà de sa place : il toucherait les meubles. */
+  outward: 0.35,
+} as const;
+
+/**
+ * Passe complètement ratée : le joueur touche le ballon, qui part derrière lui ou reste à ses pieds.
+ * Jamais sur une frappe parfaite.
+ */
+export const FLUB = {
+  /** Part des passes ratées, selon la qualité du timing. */
+  share: { perfect: 0, good: 0.03, poor: 0.08 } as Record<Quality, number>,
+  /** Parmi elles, part de celles qui partent derrière le joueur. */
+  behindShare: 0.5,
+  /** Vitesse au sol et vitesse vers le haut. */
+  behind: { speed: 1.5 * GAME_SPEED, lift: 1.9 * GAME_SPEED },
+  feet: { speed: 0.35 * GAME_SPEED, lift: 1.4 * GAME_SPEED },
+  /** Écart avec l'axe du corps, en radians : le ballon passe à côté du joueur, pas à travers. */
+  angle: { min: 0.95, max: 1.25 },
+} as const;
+
+/**
+ * Niveaux de difficulté : multiplicateurs appliqués aux réglages normaux.
+ * - `timing` : écarts tolérés autour de l'appui idéal (`TIMING.perfect` et `good`) ;
+ * - `spread` : dispersion des passes et des tirs. Un tir parfait entre toujours, à tous les niveaux ;
+ * - `flub` : part des passes complètement ratées ;
+ * - `reaction` : temps avant de courir après un ballon libre.
+ */
+export const DIFFICULTY: Record<Difficulty, { timing: number; spread: number; flub: number; reaction: number }> = {
+  easy: { timing: 1.4, spread: 0.75, flub: 0.5, reaction: 0.4 },
+  normal: { timing: 1, spread: 1, flub: 1, reaction: 1 },
+  expert: { timing: 0.7, spread: 1.2, flub: 2, reaction: 1.7 },
+};
 
 /** Un tir parfait varie un peu, mais entre toujours. */
 export const SHOT_SPREAD: Spread = { perfect: 0.07, good: 0.28, poor: 0.6 };

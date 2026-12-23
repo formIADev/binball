@@ -72,7 +72,7 @@ const NEUTRAL: Atmosphere = {
   vignette: [0.02, 0.02, 0.02],
 };
 
-/** Celle du bureau. */
+/** Celle de la pièce au parquet (`room.ts`). */
 export const ATMOSPHERE = REALISTIC ? NEUTRAL : STYLIZED;
 
 /** Lumière blanche de bureaux en journée, réchauffée sous le comptoir. */

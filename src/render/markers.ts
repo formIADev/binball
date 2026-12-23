@@ -124,7 +124,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
         ? SPENT
         : state.buffered
           ? QUALITY_COLORS[state.buffered.quality]
-          : QUALITY_COLORS[judgeTiming(offset)];
+          : QUALITY_COLORS[judgeTiming(offset, state.difficulty)];
     },
   };
 }

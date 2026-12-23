@@ -40,6 +40,7 @@ export function createHud(root: HTMLElement): Hud {
     <div class="note" data-note>
       <span class="note-label">Dans la cagnotte</span>
       <span class="note-value"><b data-pot>0</b> × <b data-multiplier>0</b></span>
+      <span class="note-bounce" data-bounce></span>
     </div>
     <div class="gauge" data-gauge style="--enough: ${PASS_POWER.enough}" aria-hidden="true" hidden><i data-level></i><b></b></div>
     <p class="feedback" data-feedback role="status"></p>
@@ -63,6 +64,7 @@ export function createHud(root: HTMLElement): Hud {
   const note = find('note');
   const pot = find('pot');
   const multiplier = find('multiplier');
+  const bounce = find('bounce');
   const feedback = find('feedback');
   const combo = find('combo');
   const roll = find('roll');
@@ -76,6 +78,8 @@ export function createHud(root: HTMLElement): Hud {
   let dropReason = '';
   /** La dernière passe était nettement trop faible. */
   let tooShort = false;
+  /** Un joueur court après un ballon libre : on sait déjà pourquoi il va tomber. */
+  let loose = false;
   /** Vrai dès la première frappe réussie : la consigne de timing n'est plus utile. */
   let knowsTiming = false;
   let shownMultiplier = 0;
@@ -114,6 +118,8 @@ export function createHud(root: HTMLElement): Hud {
       write(best, String(bestScore));
       write(pot, String(state.pot));
       write(multiplier, String(state.multiplier));
+      write(bounce, state.bounceUsed ? 'Rebond déjà pris' : '1 rebond permis');
+      bounce.classList.toggle('used', state.bounceUsed);
       if (state.multiplier > shownMultiplier) replay(note, 'bump');
       shownMultiplier = state.multiplier;
 
@@ -128,6 +134,7 @@ export function createHud(root: HTMLElement): Hud {
         case 'kick':
           dropReason = event.kind === 'shot' ? 'tir manqué' : 'trop tard';
           tooShort = event.power !== null && passLack(event.power) > 0.25;
+          loose = false;
           knowsTiming = true;
           say(QUALITY_LABELS[event.quality] + TOUCH_LABELS[event.touch], event.quality);
           break;
@@ -139,8 +146,20 @@ export function createHud(root: HTMLElement): Hud {
         case 'superImpact':
           say(event.outcome === 'hit' ? 'En plein dans le ventre !' : 'Esquivé !', event.outcome === 'hit' ? 'bad' : 'perfect');
           break;
+        case 'flub':
+          dropReason = 'passe ratée';
+          say(event.way === 'behind' ? 'Raté ! Derrière toi !' : 'Raté ! Dans les pieds !', 'bad');
+          break;
+        case 'loose':
+          loose = true;
+          if (event.cause === 'shot') say('À côté ! Reprends-le !', 'poor');
+          break;
+        case 'bounce':
+          dropReason = 'deuxième rebond';
+          say('Un rebond ! Reprends-le !', 'poor');
+          break;
         case 'miss':
-          dropReason = tooShort ? 'passe trop courte' : 'passe hors de portée';
+          if (!loose) dropReason = tooShort ? 'passe trop courte' : 'passe hors de portée';
           break;
         case 'basket':
           say(`Dans la poubelle ! +${event.points}`, 'basket');

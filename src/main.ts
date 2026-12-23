@@ -122,7 +122,7 @@ createMenu(document.querySelector<HTMLElement>('#menu')!, {
     const venue = await venues.show(settings.venue);
     rig.settle(venue.view);
     ({ foreshortening } = venue);
-    state = createGame(Date.now(), settings.players, venue.field);
+    state = createGame(Date.now(), settings.players, venue.field, settings.difficulty);
     speed = settings.speed;
     previous = snapshot();
     characters.reset();

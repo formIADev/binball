@@ -29,7 +29,7 @@ function strike(state: GameState, command: Strike): GameEvent[] {
   return events;
 }
 
-const fields = [['au bureau', OPEN_FIELD], ['dans le couloir', HALLWAY_FIELD]] as const;
+const fields = [['dans la pièce dégagée', OPEN_FIELD], ['dans le couloir', HALLWAY_FIELD]] as const;
 const cases = fields.flatMap(([name, field]) => PLAYER_COUNTS.map((count) => [name, count, field] as const));
 
 describe.each(cases)('%s, à %i joueurs', (_name, count, field) => {
@@ -124,6 +124,8 @@ it('laisse le temps de réagir à l’anneau, même en vitesse rapide', () => {
     for (let seed = 0; seed < 40; seed++) {
       for (const style of styles) {
         const state = createGame(seed, count);
+        // Sans rebond permis, la partie s'arrête dès que le ballon touche le sol.
+        state.bounceUsed = true;
         kickOff(state, 1 + (seed % (count - 1)), style);
         const ideal = state.flight!.contactTick - SWING;
         advance(state, () => state.phase === 'pause');

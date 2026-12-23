@@ -184,7 +184,9 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
         ? followFraming(view, CENTER, CENTER, stepBack(view, state))
         : blast ?? (onBin ? shotFraming(ball) : followFraming(view, ball, state.players[state.active]!.p, stepBack(view, state)));
       // Le retour après un tir garde le rythme rapide jusqu'au service suivant.
-      const rate = onBin || blast || state.phase === 'pause' ? SHOT_RATE : FOLLOW_RATE;
+      // Un tir manqué aussi : il faut voir tout de suite qui court après le ballon.
+      const quick = onBin || blast || state.phase === 'pause' || state.flight?.kind === 'loose';
+      const rate = quick ? SHOT_RATE : FOLLOW_RATE;
       position.follow(framing.position, rate, seconds);
       target.follow(framing.target, rate, seconds);
 

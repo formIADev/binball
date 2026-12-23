@@ -37,7 +37,7 @@ export const OPEN_FIELD: Field = {
 const WALL = 8;
 
 /**
- * Le couloir de l'accueil, d'après photos, élargi à 2,80 m pour jouer. À gauche, un mur ferme la
+ * Le couloir, d'après photos, élargi à 2,80 m pour jouer. À gauche, un mur ferme la
  * pièce juste derrière le comptoir, avec un renfoncement d'un mètre. La poubelle est au milieu du passage.
  */
 export const HALLWAY = {
@@ -60,8 +60,9 @@ export const HALLWAY = {
 } as const;
 
 /**
- * Places dans le couloir : un joueur de chaque côté, dans les passages entre les meubles, deux
- * au fond et deux devant. Ceux de devant sont plus serrés, pour ne pas cacher les autres.
+ * Places dans le couloir : un joueur de chaque côté, dans les passages entre les meubles, un ou deux
+ * au fond et jusqu'à deux devant. Ceux de devant sont plus serrés, pour ne pas cacher les autres, et
+ * jamais au milieu : de dos, ils cacheraient la poubelle.
  */
 const SPOTS = {
   /** Entre la table et le meuble du fond. */
@@ -78,8 +79,8 @@ const SPOTS = {
 /** Dans l'ordre où on les rencontre en tournant autour de la poubelle. */
 function hallwayPlaces(count: number): Place[] {
   const { right, backRight, back, backLeft, left, frontLeft, frontRight } = SPOTS;
-  const far = count === 3 ? [back] : [backRight, backLeft];
-  return [right, ...far, left, ...[frontLeft, frontRight].slice(0, Math.max(0, count - 4))];
+  const far = count <= 4 ? [back] : [backRight, backLeft];
+  return [right, ...far, left, ...[frontLeft, frontRight].slice(0, count - 2 - far.length)];
 }
 
 export const HALLWAY_FIELD: Field = { places: hallwayPlaces, obstacles: Object.values(HALLWAY) };

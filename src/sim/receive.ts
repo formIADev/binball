@@ -99,7 +99,7 @@ export function planTouch(touch: Touch, player: Player, ball: Ball, aim: Vec3, h
 }
 
 /** Place à prendre pour ce geste : au plus près, sans trop s'éloigner de `aim`, le point visé par la passe. */
-function stanceFor({ p }: Player, touch: Touch, ball: Vec3, aim: Vec3): Vec3 {
+export function stanceFor({ p }: Player, touch: Touch, ball: Vec3, aim: Vec3): Vec3 {
   const { front, reach } = TOUCHES[touch];
   const distance = Math.hypot(ball.x, ball.z) || 1;
   const ideal = { x: ball.x * (1 + front / distance), z: ball.z * (1 + front / distance) };

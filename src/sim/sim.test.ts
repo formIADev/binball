@@ -42,6 +42,8 @@ function playAt(state: GameState, play: Play, offset = 0): GameEvent[] {
 }
 
 const types = (events: GameEvent[]) => events.map((e) => e.type);
+/** Passe complètement ratée, au hasard : elle n'arrive jamais. Voir `chase.test.ts`. */
+const flubbed = (events: GameEvent[]) => types(events).includes('flub');
 
 describe('balistique', () => {
   it('atteint la cible au nombre de ticks annoncé', () => {
@@ -69,6 +71,8 @@ describe('balistique', () => {
   it.each(styles)('laisse à un joueur qui réagit à l’anneau le temps de frapper, quel que soit le geste (%s)', (style) => {
     for (let seed = 0; seed < 60; seed++) {
       const state = createGame(seed);
+      // Sans rebond permis, la partie s'arrête dès que le ballon touche le sol.
+      state.bounceUsed = true;
       kickOff(state, 2, style);
       const ideal = state.flight!.contactTick - SWING;
       advance(state, () => state.phase === 'pause');
@@ -151,6 +155,7 @@ describe('règles', () => {
   it('remet la série à zéro au sol, garde le score, et fait servir le dernier actif', () => {
     const state = createGame(1);
     state.score = 50;
+    state.bounceUsed = true;
     kickOff(state, 2);
     playAt(state, { kind: 'pass', target: 4 });
     const events = advance(state, () => state.phase === 'pause');
@@ -229,7 +234,7 @@ describe('règles', () => {
     for (let seed = 0; seed < 300; seed++) {
       const state = createGame(seed);
       kickOff(state, 2);
-      playAt(state, { kind: 'pass', target: 4, style: 'lob' }, -30);
+      if (flubbed(playAt(state, { kind: 'pass', target: 4, style: 'lob' }, -30))) continue;
       expect(types(playAt(state, { kind: 'shot' }))).toContain('kick');
     }
   });
@@ -238,7 +243,7 @@ describe('règles', () => {
     for (let seed = 0; seed < 300; seed++) {
       const state = createGame(seed);
       kickOff(state, 2);
-      playAt(state, { kind: 'pass', target: 4, style }, -10);
+      if (flubbed(playAt(state, { kind: 'pass', target: 4, style }, -10))) continue;
       const events = playAt(state, { kind: 'pass', target: 1 });
       expect(types(events)).toContain('kick');
     }
@@ -342,6 +347,7 @@ describe('dosage d’une passe', () => {
   /** Passes au timing constant, après une passe bien dosée. */
   function sample(style: PassStyle, power: number, offset = 0, count = 400) {
     let missed = 0;
+    let played = 0;
     let ticks = 0;
     let gap = 0;
     let top = 0;
@@ -349,7 +355,8 @@ describe('dosage d’une passe', () => {
       const state = createGame(seed);
       kickOff(state, 1 + (seed % 4), 'lob');
       const target = (state.active + 1 + ((seed >> 2) % 4)) % PLAYER_COUNT;
-      playAt(state, { kind: 'pass', target, style, power }, offset);
+      if (flubbed(playAt(state, { kind: 'pass', target, style, power }, offset))) continue;
+      played++;
       const { startTick, contactTick, contactPoint } = state.flight!;
       const receiver = state.players[target]!;
       ticks += contactTick - startTick;
@@ -360,7 +367,7 @@ describe('dosage d’une passe', () => {
       });
       if (types(events).includes('miss')) missed++;
     }
-    return { missed: missed / count, seconds: ticks / count / TICK_RATE, gap: gap / count, top };
+    return { missed: missed / played, seconds: ticks / played / TICK_RATE, gap: gap / played, top };
   }
 
   it.each(styles)('trop faible, elle tombe court et le receveur sprinte pour la sauver (%s)', (style) => {
@@ -443,7 +450,7 @@ describe('réception', () => {
         kickOff(state, first.target, first.style);
       }
       // Manqué, le ballon est encore en jeu jusqu'à ce qu'il touche le sol.
-      if (state.phase !== 'rally' || state.tick > state.flight!.contactTick) {
+      if (state.phase !== 'rally' || state.flight!.kind === 'loose' || state.tick > state.flight!.contactTick) {
         run(state);
         continue;
       }
@@ -603,6 +610,7 @@ describe('gestes spéciaux', () => {
 
   it.each(SPECIALS.touches)('jamais frappé, le ballon finit au sol comme les autres (%s)', (touch) => {
     const state = receiving(touch);
+    state.bounceUsed = true;
     expect(types(advance(state, () => state.phase === 'pause'))).toEqual(['floor']);
   });
 });
@@ -613,7 +621,7 @@ describe('passe hors de portée', () => {
     for (let seed = 0; seed < 50; seed++) {
       const state = createGame(seed);
       kickOff(state, 2);
-      playAt(state, { kind: 'pass', target: 4 }, -20);
+      if (flubbed(playAt(state, { kind: 'pass', target: 4 }, -20))) continue;
       const events = playAt(state, { kind: 'shot' });
       if (types(events).includes('kick')) continue;
       missed++;

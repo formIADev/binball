@@ -51,7 +51,7 @@ interface Paints {
 }
 
 /**
- * L'accueil, d'après photos : on regarde le long d'un couloir large, entre un comptoir à lattes
+ * Le couloir, d'après photos : on regarde le long d'un couloir large, entre un comptoir à lattes
  * et une table de verre, sous un plafond à lames. L'encombrement des meubles qui bordent le passage
  * vient de `HALLWAY`, que la simulation utilise aussi. Seul le plafond est plus haut qu'en vrai,
  * pour que les passes en cloche tiennent dessous.

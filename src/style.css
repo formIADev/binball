@@ -59,7 +59,7 @@ body {
   padding: 0;
 }
 
-/* Sur fond sombre : les murs de l'accueil sont aussi clairs que le texte. */
+/* Sur fond sombre : les murs du couloir sont aussi clairs que le texte. */
 #hud .scores {
   display: flex;
   gap: 28px;
@@ -109,6 +109,15 @@ body {
   font-size: clamp(24px, 3vw, 34px);
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+
+.note-bounce {
+  font-size: 13px;
+}
+
+.note-bounce.used {
+  opacity: 0.6;
+  text-decoration: line-through;
 }
 
 .note.bump {
@@ -413,6 +422,13 @@ kbd {
   grid-column: 1 / -1;
 }
 
+/* À gauche, sur la hauteur de la vitesse et du niveau. */
+.venue {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: auto 1fr;
+}
+
 #menu legend {
   margin-bottom: 10px;
   font-size: 22px;
@@ -483,11 +499,19 @@ kbd {
 }
 
 .speed svg {
-  height: 30px;
+  height: 22px;
 }
 
-:is(.venue, .speed) .tiles {
-  height: 132px;
+.speed .tiles {
+  height: 70px;
+}
+
+.difficulty .tiles {
+  height: 44px;
+}
+
+.venue .tiles {
+  min-height: 132px;
 }
 
 .venue .tile span {
@@ -536,12 +560,13 @@ kbd {
     border-radius: 26px;
   }
 
-  :is(.venue, .speed) .tiles {
-    height: 104px;
+  .venue {
+    grid-row: auto;
   }
 
-  .speed .tiles {
-    height: 84px;
+  .venue .tiles {
+    min-height: 0;
+    height: 104px;
   }
 }
 
@@ -567,6 +592,7 @@ kbd {
 
   .players {
     grid-column: auto;
+    grid-row: span 2;
   }
 
   #menu legend {
@@ -588,9 +614,25 @@ kbd {
     font-size: 24px;
   }
 
-  :is(.venue, .speed) .tiles {
-    height: 100px;
+  .tiles {
     gap: 6px;
+  }
+
+  .venue .tiles {
+    min-height: 0;
+  }
+
+  .speed .tiles,
+  .difficulty .tiles {
+    height: 34px;
+  }
+
+  .speed svg {
+    display: none;
+  }
+
+  :is(.speed, .difficulty) .tile span {
+    padding: 4px;
   }
 }
 

@@ -10,6 +10,8 @@ export type KickKind = 'pass' | 'shot';
 /** `normal`, `lob` (en cloche) ou `direct` (tendue). */
 export type PassStyle = 'normal' | 'lob' | 'direct';
 export type Quality = 'perfect' | 'good' | 'poor';
+/** Change les chances de réussite. Voir `DIFFICULTY` dans `config.ts`. */
+export type Difficulty = 'easy' | 'normal' | 'expert';
 /**
  * Façon de jouer le ballon reçu :
  * - `foot`    : bien placé, frappe du pied
@@ -60,6 +62,9 @@ export interface Player {
   v: Vec3;
 }
 
+/** Pourquoi un joueur court après le ballon : tir manqué, passe complètement ratée ou rebond au sol. */
+export type LooseCause = 'shot' | 'flub' | 'bounce';
+
 /** Ce que le receveur prévoit de faire, décidé dès la frappe de la passe. */
 export interface Reception {
   touch: Touch;
@@ -80,8 +85,11 @@ export interface Serve {
 }
 
 export interface Flight {
-  /** `lift` : le joueur a levé le ballon pour lui-même. */
-  kind: KickKind | 'lift';
+  /**
+   * `lift` : le joueur a levé le ballon pour lui-même.
+   * `loose` : ballon libre, que le joueur le plus proche essaie de reprendre.
+   */
+  kind: KickKind | 'lift' | 'loose';
   from: number;
   startTick: number;
   /** Tick où le receveur doit toucher le ballon, ou arrivée au rebord pour un tir. */
@@ -113,6 +121,7 @@ export interface SuperShot {
 }
 
 export interface GameState {
+  readonly difficulty: Difficulty;
   tick: number;
   rng: number;
   phase: Phase;
@@ -132,6 +141,8 @@ export interface GameState {
   buffered: { command: Strike; quality: Quality } | null;
   /** L'unique essai de cette réception a été consommé. */
   attemptUsed: boolean;
+  /** Le ballon a déjà rebondi une fois au sol depuis le dernier panier : la prochaine fois, il sera perdu. */
+  bounceUsed: boolean;
   pot: number;
   multiplier: number;
   score: number;
@@ -158,7 +169,13 @@ export type GameEvent =
   | { type: 'superCharge'; playerId: number; target: number; touch: Touch }
   | { type: 'superStrike'; playerId: number; target: number }
   | { type: 'superImpact'; playerId: number; outcome: 'hit' | 'dodged' }
-  /** La passe reçue est hors de portée. */
+  /** La passe du joueur, frappée juste avant, est complètement ratée. */
+  | { type: 'flub'; playerId: number; way: 'behind' | 'feet' }
+  /** Ce joueur court après un ballon libre. */
+  | { type: 'loose'; playerId: number; cause: LooseCause }
+  /** Le ballon touche le sol, mais peut encore être repris : l'unique rebond permis entre deux paniers. */
+  | { type: 'bounce' }
+  /** Le ballon attendu est hors de portée. */
   | { type: 'miss'; playerId: number }
   | { type: 'rim'; speed: number }
   | { type: 'basket'; playerId: number; points: number }

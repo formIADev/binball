@@ -1,6 +1,6 @@
 import officePhoto from '../assets/menu/office.webp';
 import receptionPhoto from '../assets/menu/reception.webp';
-import { DEFAULT_SETTINGS, MAX_PLAYERS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
+import { DEFAULT_SETTINGS, DIFFICULTIES, MAX_PLAYERS, PLAYER_COUNTS, SPEEDS, VENUES, type Choice, type GameSettings, type Venue } from '../game/settings';
 import { SHIRTS } from '../render/palette';
 
 export interface MenuActions {
@@ -51,6 +51,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
         ${choices('players', 'Combien de joueurs ?', PLAYER_COUNTS.map((count) => ({ value: count, label: String(count) })))}
         ${choices('venue', 'Où ça ?', VENUES, ({ value, label }) => `<img src="${VENUE_PHOTOS[value]}" alt="">${label}`)}
         ${choices('speed', 'À quelle vitesse ?', SPEEDS, ({ value, label }) => chevrons(1 + SPEEDS.findIndex((speed) => speed.value === value)) + label)}
+        ${choices('difficulty', 'Quel niveau ?', DIFFICULTIES)}
       </div>
       <button type="submit" class="big">Jouer</button>
     </form>`;
@@ -119,6 +120,7 @@ export function createMenu(root: HTMLElement, actions: MenuActions): void {
       players: Number(chosen.get('players')),
       venue: VENUES.find(({ value }) => value === chosen.get('venue'))!.value,
       speed: Number(chosen.get('speed')),
+      difficulty: DIFFICULTIES.find(({ value }) => value === chosen.get('difficulty'))!.value,
     }).finally(() => {
       loading = false;
       playButton.textContent = 'Jouer';
