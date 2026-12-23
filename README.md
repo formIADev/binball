@@ -18,7 +18,7 @@ pnpm dev
 | `pnpm typecheck` | Vérification des types |
 | `pnpm build` | Build de production dans `dist/` |
 
-**Essai réaliste** : ajoute `?realiste` à l'adresse du jeu (`http://localhost:5173/?realiste`). Une joueuse, le parquet, les murs et la lumière passent en rendu réaliste ; sans ce paramètre, rien ne change. Tout part de `src/render/realism.ts`.
+**Rendu** : réaliste par défaut. L'ancien rendu, façon dessin animé, reste disponible en ajoutant `?stylise` à l'adresse du jeu (`http://localhost:5173/?stylise`). Tout part de `src/render/realism.ts`.
 
 ## Jouer
 
@@ -142,11 +142,13 @@ Tout le monde doit ouvrir la même version du jeu :
   - `ticker.ts` : le minuteur qui continue onglet caché.
   - `testing.ts` : un réseau simulé, avec latence et irrégularités, pour les tests.
 - `src/render/` : scène Babylon.
-  - Personnages (`characters.ts`) : modèles 3D animés. Leurs animations sont lues image par image (`pose.ts`) d'après l'état du jeu, et la frappe suit le tick de contact (`kick.ts`). Les jambes sont ensuite pliées par le calcul pour que le pied ou la cuisse rencontre le ballon là où il est, pied d'appui planté. Les gestes spéciaux sont dans `specials.ts`, les poses du super-tir dans `superShot.ts`.
+  - Personnages (`characters.ts`) : modèles 3D animés. Leurs animations sont lues image par image (`pose.ts`) d'après l'état du jeu, et la frappe suit le tick de contact (`kick.ts`). Les jambes sont ensuite pliées par le calcul pour que le pied ou la cuisse rencontre le ballon là où il est, pied d'appui planté. Les gestes spéciaux sont dans `specials.ts`, les poses du super-tir dans `superShot.ts`. En dernier, `springs.ts` fait suivre les cheveux et le bas des vêtements, avec un temps de retard.
   - Feu du super-tir (`fire.ts`) : flammes, traîne, onde de choc et étincelles. Les traits de vitesse sont dans `src/ui/speedLines.ts`.
-  - Décor : construit dans le code, sans fichier à charger (sauf les photos du parquet et des murs de l'essai réaliste, dans `src/assets/textures/`). Chaque lieu est décrit dans `venues.ts` (décor, ambiance, poubelle) et construit à son premier affichage. `reception.ts` contient « Le bureau », un couloir reproduit d'après photos. Pour « L'accueil », `room.ts` place les murs, le sol et les meubles de `furniture.ts`, `city.ts` la vue par la fenêtre. Les images (parquet, tapis, écrans, affiches) sont dessinées dans `textures.ts`. `shapes.ts` fusionne les pièces : un seul objet à dessiner par matériau.
-  - Lumière et image : les lampes de jeu sont dans `scene.ts`, celles de chaque lieu dans `realism.ts`. `effects.ts` ajoute les reflets, l'ombre des creux et les halos. Si le jeu saccade, `quality.ts` baisse la définition.
+  - Décor : construit dans le code, habillé de photos de matières (`src/assets/textures/`). Chaque lieu est décrit dans `venues.ts` (décor, ambiance, poubelle) et construit à son premier affichage. `reception.ts` contient « Le bureau », un couloir reproduit d'après photos. Pour « L'accueil », `room.ts` place les murs, le sol et les meubles de `furniture.ts`, `city.ts` la vue par la fenêtre. Les images (parquet, tapis, écrans, affiches) sont dessinées dans `textures.ts`. `shapes.ts` fusionne les pièces : un seul objet à dessiner par matériau.
+  - Lumière et image : les lampes de jeu sont dans `scene.ts`, celles de chaque lieu dans `realism.ts`. La lumière des murs, des plafonds et des sols est calculée d'avance dans Blender (`baked.ts`, `src/assets/light/`) : après avoir déplacé un mur ou un gros meuble, recalcule-la avec les outils de `tools/`. `effects.ts` ajoute les reflets, l'ombre des creux et les halos. Si le jeu saccade, `quality.ts` baisse la définition.
   - La caméra (`camera.ts`) se fige si le système demande de réduire les animations, comme le ralenti sur les tirs en solo. En ligne, ce ralenti est le même pour tous.
-- `src/assets/characters/` : modèles et animations de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`. Essai réaliste : personnage de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; textures de [Poly Haven](https://polyhaven.com), CC0, détaillées dans `src/assets/textures/CREDITS.md`.
+- `src/assets/characters/` : personnages de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT ; pour `?stylise`, ceux de [Quaternius](https://quaternius.com), CC0. Détails dans `CREDITS.md`.
+- `src/assets/textures/` : photos de matières et vue de la fenêtre, de [Poly Haven](https://polyhaven.com), CC0. Détails dans `CREDITS.md`.
+- `tools/` : scripts Blender qui préparent les personnages et la lumière. Voir `tools/README.md`.
 - `src/input/` : clavier et souris, traduits en commandes.
 - `src/ui/` : affichage du score (`hud.ts`), menu (`menu.ts`), pseudos au-dessus des têtes (`nameTags.ts`) et code de partage (`share.ts`). Titres et boutons du menu : police [Lilita One](https://fonts.google.com/specimen/Lilita+One), licence OFL. `src/assets/menu/` : une capture du jeu par lieu.

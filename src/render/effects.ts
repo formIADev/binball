@@ -1,4 +1,5 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering';
@@ -11,9 +12,20 @@ import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineMa
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent';
 import '@babylonjs/core/Rendering/prePassRendererSceneComponent';
+import '@babylonjs/core/Shaders/geometry.vertex';
 import { createQualityGovernor } from './quality';
 import type { Atmosphere } from './realism';
 import type { Stage } from './scene';
+
+/**
+ * Babylon 9.40 applique deux fois la rotation d'un objet à ses normales, quand il a une carte de relief : l'ombre
+ * des creux noircissait alors le tapis et les joueurs, selon leur orientation. Sans effet une fois Babylon corrigé.
+ */
+function fixOcclusionNormals(): void {
+  const { ShadersStore: shaders } = ShaderStore;
+  const { geometryVertexShader: shader } = shaders;
+  if (shader) shaders['geometryVertexShader'] = shader.replace('vWorldView=view*finalWorld;', 'vWorldView=view;');
+}
 
 export interface Effects {
   /** À appeler à chaque image, avec sa durée réelle : baisse la définition si la machine ne suit pas. */
@@ -43,6 +55,7 @@ export async function photograph({ engine, scene }: Stage, decor: AbstractMesh[]
 
 /** Traitement de l'image. À appeler une fois la caméra en place. */
 export function createEffects({ engine, scene }: Stage): Effects {
+  fixOcclusionNormals();
   const cameras = [scene.activeCamera!];
   scene.environmentIntensity = 0.9;
 

@@ -4,17 +4,31 @@ import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilde
 import { CreateRibbon } from '@babylonjs/core/Meshes/Builders/ribbonBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Scene } from '@babylonjs/core/scene';
+import fabricArm from '../assets/textures/fabric-arm.webp';
+import fabricColor from '../assets/textures/fabric-color.webp';
+import fabricNormal from '../assets/textures/fabric-normal.webp';
 import wallArm from '../assets/textures/wall-arm.webp';
 import wallColor from '../assets/textures/wall-color.webp';
 import wallNormal from '../assets/textures/wall-normal.webp';
+import woodArm from '../assets/textures/wood-arm.webp';
+import woodColor from '../assets/textures/wood-color.webp';
+import woodNormal from '../assets/textures/wood-normal.webp';
 import { light, surface } from './palette';
 import { REALISTIC } from './realism';
 import type { Kit, Triple } from './shapes';
 import { dice, dressWithPhotos, painted, posters, relief, screens, speckle, tactics, tile, woodGrain } from './textures';
 
-/** La photo du mur couvre cette longueur. */
+/** Longueur couverte par chaque photo. */
 const WALL_METERS = 3;
+const WOOD_METERS = 1.8;
+const FABRIC_METERS = 0.3;
+
+/** Le relief d'un mur peint, sans sa couleur. */
+export function plaster(material: PBRMaterial): void {
+  dressWithPhotos(material, { normal: wallNormal, arm: wallArm }, 1, 1, WALL_METERS);
+}
 
 export type Materials = ReturnType<typeof createMaterials>;
 
@@ -40,11 +54,16 @@ export function createMaterials(scene: Scene) {
   const wall = plain('wall', 0.92);
   if (REALISTIC) dressWithPhotos(wall, { color: wallColor, normal: wallNormal, arm: wallArm }, 1, 1, WALL_METERS);
   else wall.bumpTexture = relief(scene, 'plaster', 512, 1.6, speckle(5000, 5));
-  const wood = plain('wood', 0.48);
-  wood.albedoTexture = tile(painted(scene, 'wood', 1024, 512, woodGrain), 1, 1, 1);
-  const fabric = plain('fabric', 1);
-  fabric.bumpTexture = relief(scene, 'weave', 256, 2.5, speckle(6000, 1.6));
-  fabric.bumpTexture.level = 0.7;
+  const wood = plain('wood', REALISTIC ? 0.9 : 0.48);
+  const fabric = plain('fabric', REALISTIC ? 1.4 : 1);
+  if (REALISTIC) {
+    dressWithPhotos(wood, { color: woodColor, normal: woodNormal, arm: woodArm }, 1, 1, WOOD_METERS);
+    dressWithPhotos(fabric, { color: fabricColor, normal: fabricNormal, arm: fabricArm }, 1, 1, FABRIC_METERS);
+  } else {
+    wood.albedoTexture = tile(painted(scene, 'wood', 1024, 512, woodGrain), 1, 1, 1);
+    fabric.bumpTexture = relief(scene, 'weave', 256, 2.5, speckle(6000, 1.6));
+    fabric.bumpTexture.level = 0.7;
+  }
   const leaf = plain('leaf', 0.42);
   leaf.backFaceCulling = false;
   leaf.twoSidedLighting = true;

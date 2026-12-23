@@ -7,6 +7,9 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 const CLIPS = ['idle', 'kick', 'runForward', 'runBack', 'runLeft', 'runRight', 'cheer'] as const;
 export type Clip = (typeof CLIPS)[number];
 
+/** Les noms des animations dans le fichier, quand ils diffèrent. */
+export type ClipNames = Partial<Record<Clip, string>>;
+
 /** `progress` va de 0 (début de l'animation) à 1 (fin), quelle que soit sa durée. */
 export interface Poser {
   /** Remplace la pose courante. */
@@ -58,27 +61,32 @@ interface Joint {
   restPosition: Vector3;
   restRotation: Quaternion;
   tracks: Partial<Record<Clip, Track>>;
+  /** Taille du squelette par rapport à celui des animations. */
+  scale: number;
 }
 
 /**
  * Lit les animations image par image au lieu de laisser Babylon les jouer : elles
  * suivent ainsi l'état du jeu et le ralenti, sans horloge à resynchroniser.
+ * Les animations peuvent venir d'un autre squelette, aux articulations de mêmes noms.
  */
-export function createPoser(root: TransformNode, groups: readonly AnimationGroup[]): Poser {
-  const joints = new Map<TransformNode, Joint>();
+export function createPoser(root: TransformNode, groups: readonly AnimationGroup[], names: ClipNames = {}): Poser {
+  const joints = new Map<string, Joint>();
   const ranges = {} as Record<Clip, { from: number; to: number }>;
 
   for (const clip of CLIPS) {
-    const group = groups.find((candidate) => candidate.name === clip);
+    const group = groups.find((candidate) => candidate.name === (names[clip] ?? clip));
     if (!group) throw new Error(`Animation absente : ${clip}`);
     ranges[clip] = { from: group.from, to: group.to };
     for (const { target, animation } of group.targetedAnimations) {
-      const node = target as TransformNode;
-      let joint = joints.get(node);
+      const source = target as TransformNode;
+      let joint = joints.get(source.name);
       if (!joint) {
+        const node = findNode(root, source.name);
         const rotation = (node.rotationQuaternion ??= Quaternion.Identity());
-        joint = { node, rotation, restPosition: node.position.clone(), restRotation: rotation.clone(), tracks: {} };
-        joints.set(node, joint);
+        const scale = node === source ? 1 : node.position.length() / (source.position.length() || 1);
+        joint = { node, rotation, restPosition: node.position.clone(), restRotation: rotation.clone(), tracks: {}, scale };
+        joints.set(source.name, joint);
       }
       const track = (joint.tracks[clip] ??= {});
       track[animation.targetProperty as keyof Track] = animation;
@@ -88,9 +96,10 @@ export function createPoser(root: TransformNode, groups: readonly AnimationGroup
   const blend = (clip: Clip, progress: number, weight: number) => {
     const { from, to } = ranges[clip];
     const frame = from + (to - from) * progress;
-    for (const { node, rotation, restPosition, restRotation, tracks } of joints.values()) {
+    for (const { node, rotation, restPosition, restRotation, tracks, scale } of joints.values()) {
       const track = tracks[clip];
-      const position: Vector3 = track?.position?.evaluate(frame) ?? restPosition;
+      const moved: Vector3 | undefined = track?.position?.evaluate(frame);
+      const position = moved?.scale(scale) ?? restPosition;
       const turn: Quaternion = track?.rotationQuaternion?.evaluate(frame) ?? restRotation;
       Vector3.LerpToRef(node.position, position, weight, node.position);
       Quaternion.SlerpToRef(rotation, turn, weight, rotation);

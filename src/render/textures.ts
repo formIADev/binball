@@ -27,7 +27,8 @@ export function painted(scene: Scene, name: string, width: number, height: numbe
 
 /** Photos d'une même matière : couleur, relief, puis occlusion, rugosité et métal dans une seule image. */
 export interface Photos {
-  color: string;
+  /** Absente, la matière garde sa couleur unie. */
+  color?: string;
   normal: string;
   arm: string;
 }
@@ -39,7 +40,7 @@ export function dressWithPhotos(material: PBRMaterial, photos: Photos, width: nu
     texture.anisotropicFilteringLevel = 16;
     return texture;
   };
-  material.albedoTexture = photo(photos.color);
+  if (photos.color) material.albedoTexture = photo(photos.color);
   material.bumpTexture = photo(photos.normal);
   // Relief au format OpenGL, alors que Babylon attend l'axe vertical dans l'autre sens.
   material.invertNormalMapY = true;

@@ -5,6 +5,8 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import carpetArm from '../assets/textures/carpet-arm.webp';
+import carpetNormal from '../assets/textures/carpet-normal.webp';
 import parquetArm from '../assets/textures/parquet-arm.webp';
 import parquetPhoto from '../assets/textures/parquet-color.webp';
 import parquetNormal from '../assets/textures/parquet-normal.webp';
@@ -30,6 +32,8 @@ const RUG_RADIUS = 2.45;
 
 /** La photo du parquet couvre cette longueur. */
 const PARQUET_PHOTO_METERS = 3.4;
+/** Laine du tapis : le relief de la moquette, à une échelle plus fine. */
+const WOOL_METERS = 0.7;
 /** La photo vient d'un parquet presque miroir : on le veut seulement satiné. */
 const PARQUET_ROUGHNESS = 3.4;
 
@@ -127,6 +131,7 @@ function buildRug(scene: Scene): void {
   top.rotation.x = Math.PI / 2;
   top.position.y = 0.012;
   const wool = surface(scene, '#ffffff', { roughness: 1 });
+  if (REALISTIC) dressWithPhotos(wool, { normal: carpetNormal, arm: carpetArm }, 2 * RUG_RADIUS, 2 * RUG_RADIUS, WOOL_METERS);
   wool.albedoTexture = painted(scene, 'rug', 2048, 2048, rug);
   top.material = wool;
   const hem = CreateTorus('hem', { diameter: 2 * RUG_RADIUS, thickness: 0.024, tessellation: 96 }, scene);
