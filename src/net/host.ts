@@ -96,7 +96,7 @@ export function createHostSession({ field, settings, seed, name, controls, show,
 
   /** Un appui se juge au tick que l'invité voyait, dans des limites raisonnables. Null s'il visait un vol déjà fini. */
   function timely(playerId: number, order: Order): Command | null {
-    if (order.kind === 'roll' || order.kind === 'lift') return { ...order, playerId };
+    if (order.kind === 'roll' || order.kind === 'lift' || order.kind === 'prepare') return { ...order, playerId };
     const { seenAt = state.tick } = order;
     if (state.flight && seenAt < state.flight.startTick) return null;
     const oldest = state.tick - Math.round((MAX_DELAY_MS / STEP_MS) * game.timeScale());

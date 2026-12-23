@@ -18,7 +18,7 @@ const FAINT_SPEED = 0.8;
 
 const loudness = (speed: number): number => clamp(speed / LOUD_SPEED);
 
-const TOUCH_SOUNDS: Record<Touch, SoundName> = { foot: 'kick', stretch: 'kick', heel: 'kick', thigh: 'touch', knee: 'touch', head: 'touch' };
+const TOUCH_SOUNDS: Record<Touch, SoundName> = { foot: 'kick', stretch: 'kick', heel: 'kick', thigh: 'touch', knee: 'touch', head: 'touch', kiss: 'kiss', scorpion: 'kick' };
 
 /** Les sons d'un événement. `state` est l'état juste après, et `timeScale` la vitesse d'écoulement du jeu. */
 export function cuesFor(event: GameEvent, state: GameState, timeScale: number): Cue[] {

@@ -10,6 +10,8 @@ export const SOUNDS = {
   kick: { volume: 0.75, synth: SYNTHS.kick },
   /** Ballon joué du corps : cuisse, genou ou tête. */
   touch: { volume: 0.7, synth: SYNTHS.touch },
+  /** Le bisou de la « bijou ». */
+  kiss: { volume: 0.8, synth: SYNTHS.kiss },
   bounce: { volume: 0.6, synth: SYNTHS.bounce },
   /** Ballon contre la poubelle. */
   rim: { volume: 0.55, synth: SYNTHS.rim },

@@ -91,6 +91,11 @@ export function createReplay({ first, field, speed, me, controls, show, notice, 
         if (state.phase === 'service' && state.active === me) play({ kind: command.kind });
         continue;
       }
+      if (command.kind === 'prepare') {
+        // Le nouvel anneau viendra du créateur : lui seul sait si le coup est encore possible.
+        play({ kind: command.kind, trick: command.trick });
+        continue;
+      }
       const quality = judgeStrike(shown(), command);
       if (!quality || !state.flight) continue;
       pending = { buffered: { command, quality }, startTick: state.flight.startTick, until: time + PENDING_MS };

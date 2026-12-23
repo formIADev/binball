@@ -95,6 +95,40 @@ describe('charge d’une passe', () => {
     expect(passes().map(([style]) => style)).toEqual(['lob']);
   });
 
+  const trick = () => controller.take(state, now).map((command) => (command.kind === 'prepare' ? command.trick : command.kind));
+
+  it('prévient le jeu dès que le coup spécial voulu change, une seule fois', () => {
+    expect(trick()).toEqual([]);
+    key('keydown', 'KeyE');
+    expect(trick()).toEqual(['knee']);
+    expect(trick()).toEqual([]);
+    key('keydown', 'KeyW');
+    expect(trick()).toEqual(['kiss']);
+    key('keyup', 'KeyW');
+    key('keydown', 'ArrowDown');
+    expect(trick()).toEqual(['scorpion']);
+    key('keyup', 'KeyE');
+    expect(trick()).toEqual([null]);
+  });
+
+  it('garde le coup spécial si sa touche est relâchée pendant la charge, ou avec la passe', () => {
+    key('keydown', 'Space');
+    key('keydown', 'KeyE');
+    expect(trick()).toEqual(['knee']);
+    key('keyup', 'KeyE');
+    wait(0.2);
+    expect(trick()).toEqual([]);
+    key('keyup', 'Space');
+    expect(trick()).toEqual(['pass']);
+  });
+
+  it('redemande le coup spécial au ballon suivant si la touche reste tenue', () => {
+    key('keydown', 'KeyE');
+    expect(trick()).toEqual(['knee']);
+    state.flight!.startTick = state.tick;
+    expect(trick()).toEqual(['knee']);
+  });
+
   it('ne compte pas le temps tenu avant la frappe précédente', () => {
     now += 5000;
     key('keydown', 'Space');

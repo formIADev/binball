@@ -90,7 +90,8 @@ describe('panier', () => {
       playAt(state, { kind: 'shot' });
       expect(types(advance(state, () => state.phase === 'pause'))).toContain('basket');
     }
-    expect(touches.size).toBe(Object.keys(TOUCHES).length);
+    // La bijou et le scorpion ne se font que sur demande.
+    expect([...touches].sort()).toEqual(Object.keys(TOUCHES).filter((touch) => touch !== 'kiss' && touch !== 'scorpion').sort());
   });
 
   it('ne compte que la descente, dans l’ouverture', () => {
@@ -157,7 +158,7 @@ describe('règles', () => {
     advance(state, () => state.tick === contact - SWING);
     run(state, [order(state, { kind: 'pass', target: 1 })]);
     const events = advance(state, () => state.tick > contact);
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, power: PASS_POWER.enough, quality: 'poor', touch: 'foot' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, power: PASS_POWER.enough, quality: 'poor', touch: 'foot', bonus: 1 });
   });
 
   it('ignore un double appui juste après la frappe, sans consommer l’essai', () => {
@@ -172,7 +173,7 @@ describe('règles', () => {
     kickOff(state, 2);
     const contact = state.flight!.contactTick;
     const events = playAt(state, { kind: 'pass', target: 4 }, -10);
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, power: PASS_POWER.enough, quality: 'good', touch: 'foot' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, power: PASS_POWER.enough, quality: 'good', touch: 'foot', bonus: 1 });
     expect(state.flight!.startTick).toBe(contact);
   });
 
@@ -300,7 +301,7 @@ describe('engagement', () => {
     run(state, [order(state, { kind: 'shot' })]);
     expect(state.attemptUsed).toBe(false);
     const events = playAt(state, { kind: 'pass', target: 3 });
-    expect(events).toContainEqual({ type: 'kick', playerId: 0, kind: 'pass', style: 'normal', target: 3, power: PASS_POWER.enough, quality: 'perfect', touch: 'foot' });
+    expect(events).toContainEqual({ type: 'kick', playerId: 0, kind: 'pass', style: 'normal', target: 3, power: PASS_POWER.enough, quality: 'perfect', touch: 'foot', bonus: 1 });
     expect([state.pot, state.multiplier]).toEqual([0, 0]);
   });
 
@@ -558,7 +559,7 @@ describe('gestes spéciaux', () => {
   it.each(SPECIALS.touches)('ne change ni le gain ni la précision annoncée (%s)', (touch) => {
     const state = receiving(touch);
     const events = playAt(state, { kind: 'pass', target: 4 });
-    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, power: PASS_POWER.enough, quality: 'perfect', touch });
+    expect(events).toContainEqual({ type: 'kick', playerId: 2, kind: 'pass', style: 'normal', target: 4, power: PASS_POWER.enough, quality: 'perfect', touch, bonus: 1 });
     expect([state.pot, state.multiplier]).toEqual([10, 1]);
     expect(TOUCHES[touch].spread).toBe(1);
   });
@@ -584,7 +585,7 @@ describe('gestes spéciaux', () => {
 
   it('reconnaît un geste spécial sans dépendre de la liste réglable', () => {
     const special = (Object.keys(TOUCHES) as Touch[]).filter(isSpecial);
-    expect(special).toEqual(['head', 'knee', 'heel']);
+    expect(special).toEqual(['head', 'knee', 'heel', 'kiss', 'scorpion']);
     expect(isSpecial('serve')).toBe(false);
   });
 
@@ -652,7 +653,8 @@ describe('super-tir', () => {
       expect(Math.hypot(p.x - home.x, p.z - home.z)).toBeLessThan(PLAY.stepRadius);
       expect(Math.hypot(state.ball.p.x - home.x, state.ball.p.y - SUPER.strikeHeight, state.ball.p.z - home.z)).toBeLessThan(1e-6);
     }
-    expect(touches.size).toBe(Object.keys(TOUCHES).length);
+    // La bijou et le scorpion ne se font que sur demande.
+    expect([...touches].sort()).toEqual(Object.keys(TOUCHES).filter((touch) => touch !== 'kiss' && touch !== 'scorpion').sort());
   });
 
   it('esquivé, le ballon ne touche pas le corps', () => {

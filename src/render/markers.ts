@@ -124,7 +124,7 @@ export function buildMarkers({ scene }: Stage): MarkersView {
       const remaining = Math.max(0, -offset / LEAD_SECONDS);
       closing.scaling.setAll(1 + 3.6 * remaining);
       const spent = state.attemptUsed && !state.buffered;
-      const quality = state.buffered?.quality ?? judgeTiming(offset, state.difficulty);
+      const quality = state.buffered?.quality ?? judgeTiming(offset, state.difficulty, flight.trick?.kind);
       timingMaterial.emissiveColor = spent ? SPENT : QUALITY_COLORS[quality];
     },
   };

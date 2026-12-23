@@ -2,7 +2,7 @@ import { DT, PASS_POWER } from '../sim/config';
 import { clamp } from '../sim/math';
 import { playerAt } from '../sim/roster';
 import type { Controls } from '../game/session';
-import type { Command, GameState, PassStyle } from '../sim/types';
+import type { Command, GameState, PassStyle, Trick } from '../sim/types';
 
 /**
  * Action demandée : une passe part au relâchement, le reste à l'appui. Les instants sont
@@ -30,6 +30,8 @@ export interface LocalController extends Controls {
   readonly target: number | null;
   /** Type de passe choisi, selon la touche maintenue. Gardé pendant la charge si elle est relâchée. */
   readonly style: PassStyle;
+  /** Coup spécial voulu pour la prochaine passe, ou null. Gardé pendant la charge si la touche est relâchée. */
+  readonly trick: Trick | null;
   /** Puissance de la passe en cours de charge à l'instant `now`, ou null si aucune ne se prépare. */
   charge(state: GameState, now: number): number | null;
   /** Garde la visée valide : seul, on change de joueur à chaque passe ; en ligne, des coéquipiers arrivent et partent. */
@@ -49,6 +51,9 @@ const ACTION_KEYS: Record<string, 'pass' | 'shot' | 'super' | 'left' | 'right'> 
 };
 /** À maintenir pendant l'appui. KeyW est la touche Z d'un clavier AZERTY. */
 const STYLE_KEYS: Record<string, PassStyle> = { ArrowUp: 'lob', KeyW: 'lob', ArrowDown: 'direct', KeyS: 'direct' };
+/** À maintenir pour un coup spécial, que choisit le type de passe. */
+const TRICK_KEY = 'KeyE';
+const STYLE_TRICKS: Record<PassStyle, Trick> = { normal: 'knee', lob: 'kiss', direct: 'scorpion' };
 /** Les mêmes touches engagent, l'une après l'autre, tant que le ballon est au sol. */
 const SERVE_MOVES: Record<PassStyle, ServeMove | null> = { direct: 'roll', lob: 'lift', normal: null };
 const LEFT_BUTTON = 'mouse-left';
@@ -84,7 +89,11 @@ export function createLocalController(
   /** Touches de type maintenues, la plus récente en dernier. */
   const held = new Set<string>();
   /** Passe en cours de charge : la touche ou le bouton tenu, et depuis quand. */
-  let charging: { source: string; since: number; style: PassStyle } | null = null;
+  let charging: { source: string; since: number; style: PassStyle; special: boolean } | null = null;
+  /** La touche des coups spéciaux est maintenue. */
+  let special = false;
+  /** Dernier coup demandé, et le vol concerné : chaque ballon reçu repart d'une réception normale. */
+  let asked: { startTick: number; trick: Trick | null } | null = null;
   /** Le clic droit en cours ramène le ballon : le relâcher le lèvera. */
   let rolling = false;
   /** Dernière position de la souris, ou null si le clavier a visé en dernier. */
@@ -126,6 +135,21 @@ export function createLocalController(
     return charging?.style ?? STYLE_KEYS[[...held].at(-1) ?? ''] ?? 'normal';
   }
 
+  function currentTrick(): Trick | null {
+    return charging?.special ?? special ? STYLE_TRICKS[currentStyle()] : null;
+  }
+
+  /** Prévient le jeu quand le coup voulu change, sans attendre la passe : le joueur doit avoir le temps de se placer. */
+  function prepareTrick(state: GameState): Command | null {
+    const { active: playerId, attemptUsed, flight, phase } = state;
+    if (phase !== 'rally' || !flight || attemptUsed || !isMyTurn(state)) return null;
+    const trick = currentTrick();
+    const known = asked?.startTick === flight.startTick ? asked.trick : null;
+    if (trick === known) return null;
+    asked = { startTick: flight.startTick, trick };
+    return { playerId, kind: 'prepare', trick };
+  }
+
   /** Plafonné à maintenant : un horodatage en avance retarderait la frappe d'autant. */
   const timeOf = (event: Event) => Math.min(event.timeStamp, performance.now());
 
@@ -136,7 +160,7 @@ export function createLocalController(
   }
 
   function chargePass(event: Event, source: string): void {
-    charging ??= { source, since: timeOf(event), style: currentStyle() };
+    charging ??= { source, since: timeOf(event), style: currentStyle(), special };
   }
 
   function releasePass(event: Event, source: string): void {
@@ -162,6 +186,7 @@ export function createLocalController(
 
   function releaseAll(): void {
     held.clear();
+    special = false;
     charging = null;
     rolling = false;
   }
@@ -184,6 +209,12 @@ export function createLocalController(
       if (charging) charging.style = style;
       return;
     }
+    if (event.code === TRICK_KEY) {
+      event.preventDefault();
+      special = true;
+      if (charging) charging.special = true;
+      return;
+    }
     const action = ACTION_KEYS[event.code];
     if (!action) return;
     event.preventDefault();
@@ -195,6 +226,7 @@ export function createLocalController(
 
   window.addEventListener('keyup', (event) => {
     held.delete(event.code);
+    if (event.code === TRICK_KEY) special = false;
     releasePass(event, event.code);
   });
   window.addEventListener('blur', releaseAll);
@@ -229,12 +261,16 @@ export function createLocalController(
       active = next;
       releaseAll();
       presses.length = 0;
+      asked = null;
     },
     get target() {
       return target;
     },
     get style() {
       return currentStyle();
+    },
+    get trick() {
+      return currentTrick();
     },
     charge(state, now) {
       const ready = state.phase === 'rally' && !state.attemptUsed && target !== null && isMyTurn(state);
@@ -256,7 +292,9 @@ export function createLocalController(
         const command = commandOf(presses.shift()!, state);
         if (command) commands.push(command);
       }
-      return commands;
+      // Une frappe déjà demandée garde le coup préparé, même si la touche est relâchée en même temps.
+      const prepare = commands.length || presses.length ? null : prepareTrick(state);
+      return prepare ? [prepare] : commands;
     },
   };
 }

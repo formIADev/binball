@@ -28,6 +28,8 @@ describe('état envoyé par le créateur', () => {
       expect(readHostMessage(JSON.stringify(message))).toEqual(JSON.parse(JSON.stringify(message)));
     };
     kickOff(state, mate());
+    check(step(state, [{ playerId: state.active, kind: 'prepare', trick: 'knee' }]));
+    expect(state.flight!.trick).not.toBeNull();
     for (const kind of ['super', 'shot'] as const) {
       if (state.phase === 'service') kickOff(state, mate());
       const { contactTick } = state.flight!;
@@ -76,6 +78,10 @@ describe('message d’un invité', () => {
     const order = { kind: 'pass', target: 2, style: 'lob', power: 0.4, seenAt: 12 };
     expect(readGuestMessage(JSON.stringify({ type: 'play', order: { ...order, playerId: 4, __proto__: null, intrus: 1 } }))).toEqual({ type: 'play', order });
     expect(readGuestMessage(JSON.stringify({ type: 'play', order: { kind: 'shot' } }))).toEqual({ type: 'play', order: { kind: 'shot' } });
+    for (const trick of ['scorpion', null]) {
+      expect(readGuestMessage(JSON.stringify({ type: 'play', order: { kind: 'prepare', trick } }))).toEqual({ type: 'play', order: { kind: 'prepare', trick } });
+    }
+    expect(readGuestMessage(JSON.stringify({ type: 'play', order: { kind: 'prepare', trick: 'head' } }))).toBeNull();
     expect(readGuestMessage(JSON.stringify({ type: 'hello', version: 1, name: '  Zoé\n\u202e ' }))).toEqual({ type: 'hello', version: 1, name: 'Zoé' });
   });
 

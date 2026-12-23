@@ -1,4 +1,4 @@
-import type { Difficulty, PassStyle, Quality, SpecialTouch, Touch } from './types';
+import type { Difficulty, PassStyle, Quality, SpecialTouch, Touch, Trick } from './types';
 
 /**
  * Tous les réglages de gameplay sont ici. Unités : mètres, secondes.
@@ -122,9 +122,11 @@ export const TOUCHES: Record<Touch, { height: number; front: number; reach: numb
   head: { height: 2.05, front: -0.52, reach: 0.3, spread: 1 },
   knee: { height: 1.2, front: -0.22, reach: 0.3, spread: 1 },
   heel: { height: 0.65, front: -0.12, reach: 0.3, spread: 1 },
+  kiss: { height: 1.55, front: -0.32, reach: 0.34, spread: 1 },
+  scorpion: { height: 1.1, front: -0.62, reach: 0.36, spread: 1 },
 };
 /**
- * Gestes spéciaux. La passe est alors destinée à la tête, au genou ou au talon plutôt qu'au
+ * Gestes spéciaux tentés au hasard. La passe est alors destinée à la tête, au genou ou au talon plutôt qu'au
  * pied. Ils ne changent ni les points, ni la précision, ni le risque de perdre le ballon.
  */
 export const SPECIALS = {
@@ -141,7 +143,24 @@ export const SPECIALS = {
   /** Sans frappe au contact, le ballon s'amortit sur le joueur et retombe devant lui à cette vitesse. */
   dropSpeed: 0.8 * GAME_SPEED,
   /** Repris en retard, il se joue encore de la tête au-dessus de `head`, du genou au-dessus de `knee`, puis du pied. */
-  lateFrom: { head: 1.6, knee: 1 },
+  lateFrom: { head: 1.6, kiss: 1.35, scorpion: 0.9, knee: 1 },
+} as const;
+/**
+ * Coups spéciaux demandés par le joueur. `bonus` multiplie le gain de la passe, et `timing` les écarts
+ * tolérés sur l'anneau. Si le ballon ne s'y prête pas, le joueur le joue normalement, sans bonus.
+ */
+export const TRICKS: Record<Trick, { bonus: number; timing: number }> = {
+  knee: { bonus: 1.5, timing: 0.85 },
+  kiss: { bonus: 2, timing: 0.75 },
+  scorpion: { bonus: 3, timing: 0.6 },
+};
+export const TRICK = {
+  /** Refait d'affilée, un coup garde cette part de son supplément, à chaque fois. */
+  repeat: 0.5,
+  /** Demandé trop peu de temps avant le contact, il est refusé : le joueur ne verrait pas l'anneau se déplacer. */
+  minSeconds: 0.3,
+  /** Il sait ce qu'il veut faire : il part aussitôt, et presque en sprint. */
+  hurry: 0.8,
 } as const;
 /** Part de `reach` dont le receveur se contente : il s'arrête dès que le ballon est jouable. */
 export const COMFORT = 0.6;

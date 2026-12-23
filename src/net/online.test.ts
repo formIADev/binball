@@ -115,6 +115,28 @@ async function kept(conditions: Conditions, error: number): Promise<{ share: num
 }
 
 describe('frappes à distance', () => {
+  it('un coup spécial demandé par un invité est accepté, puis jugé sur l’anneau qu’il voit', async () => {
+    const table = createTable({ seed: 3, shotShare: 0 });
+    const guest = await table.join('Léa', { rtt: 80, jitter: 20 });
+    const { bot } = guest;
+    const take = bot.take.bind(bot);
+    let asked = -1;
+    bot.take = (state, time) => {
+      const { active, flight, phase, tick } = state;
+      if (active !== bot.me || phase !== 'rally' || !flight) return take(state, time);
+      if (asked !== flight.startTick) {
+        asked = flight.startTick;
+        return [{ playerId: bot.me, kind: 'prepare', trick: 'knee' }];
+      }
+      // Le temps que le créateur réponde et que l'anneau se déplace.
+      return tick - flight.startTick < 40 ? [] : take(state, time);
+    };
+    await table.wait(30_000);
+    const tricks = table.host.shown.filter((event) => event.type === 'kick' && event.playerId === bot.me && event.bonus > 1);
+    expect(tricks.length).toBeGreaterThan(5);
+    for (const trick of tricks) expect(trick).toMatchObject({ touch: 'knee', quality: 'perfect' });
+  });
+
   // Écart à l'appui idéal en ticks de 8,3 ms, et part minimale jouée. Au-delà, un appui tardif arrive trop tard.
   it.each([
     [40, 10, [[-10, 'good', 0.85], [0, 'perfect', 0.97], [6, 'perfect', 0.95], [12, 'good', 0.85]]],
