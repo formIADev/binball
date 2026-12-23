@@ -88,6 +88,55 @@ export function relief(scene: Scene, name: string, size: number, depth: number, 
   return tile(texture, 1, 1, 1);
 }
 
+/** Film plastique froissé : des facettes inclinées en tous sens, posées les unes sur les autres. */
+export function crumple(count: number): Painter {
+  const random = dice(23);
+  return (ctx, width, height) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, width, height);
+    for (let i = 0; i < count; i++) {
+      const [x, y, size, turn] = [random.between(0, width), random.between(0, height), random.between(0.03, 0.13) * width, random.between(0, 2 * Math.PI)];
+      const corners = [0, 1, 2].map((k) => turn + (2 * Math.PI * k) / 3 + random.between(-0.6, 0.6)).map((angle) => [size * Math.cos(angle), size * Math.sin(angle)] as const);
+      const tone = random.next() < 0.5 ? '0 0 0' : '255 255 255';
+      // Ce qui dépasse d'un bord revient par l'autre : l'image se répète.
+      for (const dx of [-width, 0, width]) for (const dy of [-height, 0, height]) {
+        if (x + dx < -size || x + dx > width + size || y + dy < -size || y + dy > height + size) continue;
+        const slope = ctx.createLinearGradient(x + dx, y + dy, x + dx + corners[0]![0], y + dy + corners[0]![1]);
+        slope.addColorStop(0, `rgb(${tone} / 0.22)`);
+        slope.addColorStop(1, `rgb(${tone} / 0)`);
+        ctx.fillStyle = slope;
+        ctx.beginPath();
+        for (const [cx, cy] of corners) ctx.lineTo(x + dx + cx, y + dy + cy);
+        ctx.fill();
+      }
+    }
+  };
+}
+
+/** Métal brossé : des rayures fines dans la longueur. */
+export function brushed(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const random = dice(29);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, width, height);
+  for (let i = 0; i < 2600; i++) {
+    const [x, y, length] = [random.between(0, width), random.between(0, height), random.between(0.2, 0.9) * width];
+    ctx.fillStyle = `rgb(${random.next() < 0.5 ? '0 0 0' : '255 255 255'} / ${random.between(0.05, 0.2)})`;
+    for (const dx of [0, -width]) ctx.fillRect(x + dx, y, length, 1);
+  }
+}
+
+/** Stratifié : un voile de fibres, à peine plus sombres que le fond. */
+export function laminate(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const random = dice(31);
+  ctx.fillStyle = '#f6f6f6';
+  ctx.fillRect(0, 0, width, height);
+  for (let i = 0; i < 5200; i++) {
+    const [x, y, length] = [random.between(0, width), random.between(0, height), random.between(0.02, 0.12) * width];
+    ctx.fillStyle = `rgb(${random.next() < 0.6 ? '60 56 50' : '255 255 255'} / ${random.between(0.01, 0.05)})`;
+    for (const dx of [0, -width]) ctx.fillRect(x + dx, y, length, random.between(1, 2.4));
+  }
+}
+
 /** Répète une texture dont un exemplaire couvre `meters` mètres. */
 export function tile<T extends Texture>(texture: T, width: number, depth: number, meters: number): T {
   texture.wrapU = Texture.WRAP_ADDRESSMODE;

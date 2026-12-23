@@ -2,7 +2,9 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, describe, expect, it } from 'vitest';
-import { facesOf, lightCoordinates } from './baked';
+import hallwayLight from '../assets/light/hallway.json';
+import roomLight from '../assets/light/room.json';
+import { centerOf, facesOf, lightCoordinates, sameFurniture } from './baked';
 import { createKit, FACE_VERTICES } from './shapes';
 
 const engine = new NullEngine();
@@ -47,5 +49,32 @@ describe('lumière calculée', () => {
   it('se refuse à un décor qui a changé', () => {
     expect(lightCoordinates(wall(0.004), plan())).not.toBeNull();
     expect(lightCoordinates(wall(0.1), plan())).toBeNull();
+  });
+});
+
+describe('lumière des meubles', () => {
+  /** Un caisson. `shift` le déplace, en mètres. */
+  function cabinet(shift = 0) {
+    const scene = new Scene(engine);
+    const { kit, finish } = createKit(scene);
+    kit.box(new PBRMaterial('satin', scene), '#ffffff', [1.2, 0.8, 0.4], [1 + shift, 0.4, 2]);
+    return finish()[0]!;
+  }
+
+  it('reconnaît un meuble, et refuse celui qui a bougé ou changé de forme', () => {
+    const mesh = cabinet();
+    const plan = { first: 0, count: mesh.getTotalVertices(), center: centerOf(mesh) };
+    expect(sameFurniture(cabinet(), plan)).toBe(true);
+    expect(sameFurniture(cabinet(0.01), plan)).toBe(false);
+    expect(sameFurniture(mesh, { ...plan, count: plan.count + 1 })).toBe(false);
+  });
+
+  it.each([['room', roomLight], ['hallway', hallwayLight]])('range les meubles à la suite, sans trou : %s', (_, { furniture }) => {
+    let next = 0;
+    for (const { first, count } of Object.values(furniture.meshes)) {
+      expect(first).toBe(next);
+      next += count;
+    }
+    expect(next).toBeGreaterThan(0);
   });
 });

@@ -234,6 +234,7 @@ const menu = createMenu(document.querySelector<HTMLElement>('#menu')!, soundButt
   resume: () => setMode('playing'),
 });
 
+const scaled = ({ x, y, z }: Vec3, by: number): Vec3 => ({ x: x * by, y: y * by, z: z * by });
 let lastFrame = performance.now();
 stage.engine.runRenderLoop(() => {
   const now = performance.now();
@@ -252,6 +253,7 @@ stage.engine.runRenderLoop(() => {
   const knock = impacts.listen(state, gameSeconds);
   if (knock) hear(knock, ballPosition);
   rig.update(state, ballPosition, seconds);
+  effects.cinema.update(rig.subject(), ballPosition, scaled(state.ball.v, session.timeScale()), seconds);
   ball.update(ballPosition, state.ball.v, ballStretch(state), gameSeconds);
   fire.update(state, ballPosition, gameSeconds);
   characters.update(state, positions, gameSeconds);

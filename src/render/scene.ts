@@ -27,6 +27,11 @@ export interface Stage {
 /** Au-delà, l'œil ne voit plus la différence, mais la carte graphique si. */
 const MAX_PIXEL_RATIO = 2;
 
+/** Ombres des lampes de face et de dos. Elles couvrent les seuls joueurs : inutile d'aller plus loin. */
+const MODELING_SHADOW_SIZE = 1024;
+/** Part de lumière gardée à l'ombre : un joueur ne doit jamais disparaître derrière un autre. */
+const MODELING_DARKNESS = 0.2;
+
 export function createStage(canvas: HTMLCanvasElement): Stage {
   // Les bords sont lissés dans `effects.ts`, le canvas n'a pas à le refaire.
   const engine = new Engine(canvas, false, { powerPreference: 'high-performance' });
@@ -66,6 +71,18 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   // Une liste vide éclairerait tout : les deux restent éteintes jusqu'au premier objet.
   front.setEnabled(false);
   back.setEnabled(false);
+  // Leurs ombres ne tombent que sur les joueurs et les objets de jeu : bras sur le buste, menton sur le cou.
+  const modeling = REALISTIC ? [front, back].map((light) => {
+    light.position = new Vector3(0, 2, 0);
+    light.autoCalcShadowZBounds = true;
+    const generator = new ShadowGenerator(MODELING_SHADOW_SIZE, light);
+    generator.usePercentageCloserFiltering = true;
+    generator.filteringQuality = ShadowGenerator.QUALITY_LOW;
+    generator.bias = 0.004;
+    generator.normalBias = 0.012;
+    generator.setDarkness(MODELING_DARKNESS);
+    return generator;
+  }) : [];
   // Peu nombreuses : chacune coûte à chaque pixel.
   const lamps = [0, 1, 2].map(() => new PointLight('lamp', Vector3.Zero(), scene));
 
@@ -94,7 +111,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       for (const lamp of [ambient, ...lamps, ...(direct ? [] : [ceiling])]) lamp.excludedMeshes.push(mesh);
     },
     cast(mesh) {
-      shadows.addShadowCaster(mesh, false);
+      for (const generator of [shadows, ...modeling]) generator.addShadowCaster(mesh, false);
       mesh.receiveShadows = true;
       for (const light of [front, back]) {
         light.includedOnlyMeshes.push(mesh);

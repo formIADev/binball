@@ -24,7 +24,7 @@ Avatars de la bibliothèque [Microsoft Rocketbox](https://github.com/microsoft/M
 | `white.glb` | `Male_Adult_12` |
 | `blue.glb` | `Male_Adult_08` |
 
-Modifications, faites par `tools/characters.py` : squelette réorganisé et renommé comme celui des autres personnages, os du visage fondus dans la tête, os ajoutés pour les cheveux et le bas des vêtements, hauts teints à la couleur du joueur, textures réduites, brillance recalculée à partir de la carte spéculaire.
+Modifications, faites par `tools/characters.py` : squelette réorganisé et renommé comme celui des autres personnages, os du visage fondus dans la tête, os ajoutés pour les cheveux et le bas des vêtements, hauts teints à la couleur du joueur, textures réduites, brillance recalculée à partir de la carte spéculaire. `tools/faces.py` ajoute les os des yeux, les clignements, le sourire et la moue.
 
 `animations.glb` leur est commun. Les attentes viennent de Rocketbox (`f_idle_neutral_01` et `m_idle_neutral_01`), les autres animations de `women.glb`, transférées sur ce squelette. `realistic.glb` est le premier essai, sur `Female_Adult_03` : le jeu ne s'en sert plus.
 

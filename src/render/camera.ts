@@ -13,6 +13,8 @@ export interface CameraRig {
   react(event: GameEvent): void;
   /** `seconds` est du temps réel : la caméra ne subit pas le ralenti. */
   update(state: GameState, ball: Vec3, seconds: number): void;
+  /** Dans un plan serré, le point le plus lointain à garder net. Null dans le plan de jeu. */
+  subject(): Vec3 | null;
   toScreen(x: number, y: number, z: number): ScreenPoint;
 }
 
@@ -121,6 +123,12 @@ function superFraming({ superShot, players }: GameState): Framing | null {
   return { position: { x: 0.35 * x, y: 2.1, z: Math.min(...back) }, target: { x, y: 0.95, z } };
 }
 
+/** Celui des deux acteurs du super-tir qui est au fond de la pièce. */
+function farthest({ superShot, players }: GameState): Vec3 {
+  const [shooter, target] = [bodyAxis(players[superShot!.shooter]!), bodyAxis(players[superShot!.target]!)];
+  return shooter.z > target.z ? shooter : target;
+}
+
 export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElement): CameraRig {
   const camera = new TargetCamera('camera', Vector3.Zero(), scene);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -147,8 +155,10 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
   let trauma = 0;
   let punch = 0;
   let hold = 0;
+  let subject: Vec3 | null = null;
 
   return {
+    subject: () => subject,
     settle(next) {
       view = next;
       fit();
@@ -190,6 +200,7 @@ export function createCameraRig({ engine, scene }: Stage, canvas: HTMLCanvasElem
       const framing = calm.matches
         ? followFraming(view, CENTER, CENTER, stepBack(view, state))
         : blast ?? (onBin ? shotFraming(ball) : followFraming(view, ball, state.players[state.active]!.p, stepBack(view, state)));
+      subject = calm.matches ? null : blast ? farthest(state) : onBin ? { x: 0, y: BIN.height, z: 0 } : null;
       // Le retour après un tir garde le rythme rapide jusqu'au service suivant.
       // Un tir manqué aussi : il faut voir tout de suite qui court après le ballon.
       const quick = onBin || blast || state.phase === 'pause' || state.flight?.kind === 'loose';
