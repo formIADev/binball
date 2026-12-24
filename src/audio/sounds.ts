@@ -19,7 +19,9 @@ export const SOUNDS = {
   applause: { volume: 0.6, synth: SYNTHS.applause },
   /** Super-tir : l'élan, la frappe, puis le ventre ou l'esquive. */
   charge: { volume: 0.4, synth: SYNTHS.charge },
-  strike: { volume: 1, synth: SYNTHS.strike },
+  strike: { volume: 0.8, synth: SYNTHS.strike },
+  /** Joué en même temps que `strike`. */
+  super: { volume: 1, synth: null },
   hit: { volume: 0.9, synth: SYNTHS.hit },
   dodge: { volume: 0.5, synth: SYNTHS.dodge },
   /** Tir manqué, dès qu'on le sait. */

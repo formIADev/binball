@@ -39,7 +39,7 @@ export function cuesFor(event: GameEvent, state: GameState, timeScale: number): 
       ];
     }
     case 'superStrike':
-      return [{ sound: 'strike', volume: 1 }];
+      return [{ sound: 'strike', volume: 1 }, { sound: 'super', volume: 1 }];
     case 'superImpact':
       return [{ sound: event.outcome === 'hit' ? 'hit' : 'dodge', volume: 1 }];
     case 'rim':

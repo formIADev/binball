@@ -78,6 +78,12 @@ describe('sons des événements', () => {
     expect(outcomes.flubbed).toBeGreaterThan(0);
   });
 
+  it('la frappe du super-tir joue le son fabriqué et le fichier fourni ensemble', () => {
+    const state = createGame(1, 5, OPEN_FIELD, 'normal');
+    expect(soundsOf([{ type: 'superStrike', playerId: 0, target: 1 }], state)).toEqual(['strike', 'super']);
+    expect(sortFiles(SOUND_FILES).variants.has('super')).toBe(true);
+  });
+
   it('un rebond fort s’entend plus qu’un rebond faible', () => {
     const state = createGame(1, 5, OPEN_FIELD, 'normal');
     const volume = (speed: number) => {

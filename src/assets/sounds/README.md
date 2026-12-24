@@ -16,6 +16,7 @@ Le jeu fabrique ses sons lui-même (`src/audio/synth.ts`). Pour en mettre un vra
 | `applause.mp3` | Coup spécial demandé avec E et réussi | Fabriqué |
 | `charge.mp3` | Élan du super-tir | Fabriqué |
 | `strike.mp3` | Frappe du super-tir | Fabriqué |
+| `super.mp3` | Frappe du super-tir, en même temps que `strike` | Muet |
 | `hit.mp3` | Super-tir pris dans le ventre | Fabriqué |
 | `dodge.mp3` | Super-tir esquivé | Fabriqué |
 
@@ -23,4 +24,4 @@ Le jeu fabrique ses sons lui-même (`src/audio/synth.ts`). Pour en mettre un vra
 - **Volume** : il se règle son par son dans `src/audio/sounds.ts`.
 - **Nom mal écrit** : le fichier est ignoré, avec un avertissement dans la console, et `pnpm test` échoue.
 
-`strike.mp3` est fourni par l'auteur du jeu : le silence du début est coupé, pour partir pile à la frappe, et le volume monté de 10 dB.
+`super.mp3` est fourni par l'auteur du jeu : le silence du début est coupé, pour partir pile à la frappe, et le volume monté de 10 dB.
