@@ -104,7 +104,6 @@ function playHere(players = DEFAULT_SETTINGS.players, difficulty = DEFAULT_SETTI
 async function open({ venue, speed, difficulty, players }: OnlineSettings & Partial<GameSettings>, step?: (name: VenueStep) => Promise<void>): Promise<Field> {
   const { field: terrain, foreshortening, view } = await venues.show(venue, step);
   rig.settle(view);
-  sound.settle(venue);
   field = terrain;
   aiming = { speed, foreshortening };
   playHere(players, difficulty);
@@ -142,7 +141,7 @@ function hear(cue: Cue, { x, y, z }: Vec3): void {
 
 function show(...[event, state, impact]: Parameters<Show>): void {
   hud.announce(event, state, session);
-  for (const cue of cuesFor(event, state, session.timeScale())) hear(cue, impact);
+  for (const cue of cuesFor(event, state, session)) hear(cue, impact);
   impacts.explain();
   rig.react(event);
   if (event.type === 'kick' || event.type === 'superCharge') characters.swing(event.playerId, event.touch, impact);
@@ -170,7 +169,10 @@ function passGauge(now: number): Gauge | null {
   return { power, charging: !waiting, side, ...rig.toScreen(x, y, z) };
 }
 
-const notice: Notice = (kind, name) => hud.tell(`${name} ${kind === 'joined' ? 'rejoint' : 'quitte'} la partie`);
+const notice: Notice = (kind, name) => {
+  hud.tell(`${name} ${kind === 'joined' ? 'rejoint' : 'quitte'} la partie`);
+  sound.play({ sound: kind === 'joined' ? 'join' : 'leave', volume: 1 });
+};
 const online = { controls: controller, show, notice, now: () => performance.now() };
 
 /** Entre dans une partie en ligne. `room` : pour son créateur, à fermer en partant. */

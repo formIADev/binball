@@ -6,11 +6,9 @@ export type Synth = (rate: number) => Float32Array<ArrayBuffer>;
 const PEAK = 0.9;
 /** Fondu final, pour qu'un son coupé ne claque pas. */
 const FADE_SECONDS = 0.01;
-/** Durée d'un fond sonore, puis du fondu qui raccorde sa fin à son début. */
-const LOOP_SECONDS = 16;
-const SEAM_SECONDS = 1;
 /** Durée du son de l'élan. Il est lu plus ou moins vite pour finir à la frappe. */
 export const CHARGE_SECONDS = 0.7;
+const APPLAUSE = { seconds: 1.8, people: 16 } as const;
 
 /** Bruit blanc entre -1 et 1. */
 function createNoise(seed: number): () => number {
@@ -63,35 +61,14 @@ const brief = (seconds: number, prepare: (rate: number, noise: () => number) => 
   return normalize(Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => at(i / rate) * clamp((seconds - i / rate) / FADE_SECONDS)));
 };
 
-/** Calcule un fond sonore, dont la fin s'enchaîne avec le début. */
-const loop = (prepare: (rate: number, noise: () => number) => (t: number) => number): Synth => (rate) => {
-  const at = prepare(rate, createNoise(7));
-  const length = LOOP_SECONDS * rate;
-  const seam = SEAM_SECONDS * rate;
-  const samples = Float32Array.from({ length: length + seam }, (_, i) => at(i / rate));
-  for (let i = 0; i < seam; i++) {
-    // Deux bruits sans rapport : ce sont leurs puissances qui s'ajoutent.
-    const t = i / seam;
-    samples[i] = samples[i]! * Math.sqrt(t) + samples[length + i]! * Math.sqrt(1 - t);
-  }
-  return normalize(samples.slice(0, length));
-};
-
 /** Résonances du plastique de la poubelle : fréquence, durée et force. */
 const BIN_TONES = [[310, 0.11, 1], [735, 0.07, 0.6], [1180, 0.05, 0.4], [1890, 0.03, 0.25]] as const;
 const knock = (t: number): number =>
   BIN_TONES.reduce((sum, [pitch, seconds, force]) => sum + force * decay(t, seconds) * Math.sin(2 * Math.PI * pitch * t), 0);
 
-/** Souffle de ventilation, grave et régulier. */
-function createVentilation(rate: number, noise: () => number): () => number {
-  const rumble = createLowpass(rate);
-  const soften = createLowpass(rate);
-  const air = createBandpass(rate, 0.7);
-  return () => {
-    const input = noise();
-    return 2 * soften(rumble(input, 110), 220) + 0.8 * air(input, 480);
-  };
-}
+/** Note douce, de hauteur `pitch` en Hz, qui commence à 0 et s'éteint en `seconds`. */
+const note = (t: number, pitch: number, seconds: number): number =>
+  clamp(t / 0.006) * decay(t, seconds) * (Math.sin(2 * Math.PI * pitch * t) + 0.25 * Math.sin(4 * Math.PI * pitch * t));
 
 export const SYNTHS = {
   kick: brief(0.28, (rate, noise) => {
@@ -136,11 +113,9 @@ export const SYNTHS = {
   basket: brief(1.1, (rate, noise) => {
     const bag = createBandpass(rate, 0.8);
     const crackle = createLowpass(rate);
-    const note = (t: number, pitch: number) =>
-      t < 0 ? 0 : clamp(t / 0.006) * decay(t, 0.2) * (Math.sin(2 * Math.PI * pitch * t) + 0.25 * Math.sin(4 * Math.PI * pitch * t));
     return (t) => {
       const rustle = Math.abs(crackle(noise(), 45)) * 14 * decay(t, 0.13) * bag(noise(), 3200);
-      return 0.7 * knock(t) + decay(t, 0.07) * sweep(t, 160, 75, 0.03) + rustle + 0.5 * note(t - 0.1, 783.99) + 0.6 * note(t - 0.21, 1046.5);
+      return 0.7 * knock(t) + decay(t, 0.07) * sweep(t, 160, 75, 0.03) + rustle + 0.5 * note(t - 0.1, 783.99, 0.2) + 0.6 * note(t - 0.21, 1046.5, 0.2);
     };
   }),
 
@@ -178,28 +153,43 @@ export const SYNTHS = {
     return (t) => swell(t / 0.32) * air(noise(), 600 + 1500 * swell(t / 0.32));
   }),
 
-  /** L'accueil : la ventilation, et la rumeur de la ville derrière la fenêtre. */
-  lobby: loop((rate, noise) => {
-    const ventilation = createVentilation(rate, noise);
-    const city = createBandpass(rate, 1);
-    return (t) => ventilation() + (0.25 + 0.35 * swell(((t + 3) % 8) / 8)) * city(noise(), 260);
-  }),
+  /** Un petit « ding » : les partiels d'une clochette. */
+  perfect: brief(0.5, () => (t) =>
+    note(t, 1568, 0.12) + 0.35 * decay(t, 0.05) * Math.sin(2 * Math.PI * 4327 * t)),
 
-  /** Le bureau : la ventilation, et un clavier quelque part. */
-  office: loop((rate, noise) => {
-    const ventilation = createVentilation(rate, noise);
-    const muffled = createBandpass(rate, 1.5);
-    const chance = createNoise(3);
-    // Par rafales, comme quelqu'un qui réfléchit entre deux phrases.
-    const keys: { at: number; force: number }[] = [];
-    for (const [from, to] of [[1.5, 4.2], [6.4, 7.6], [9.5, 13.4]] as const) {
-      for (let at = from; at < to; at += 0.15 + 0.07 * chance()) keys.push({ at, force: 0.7 + 0.3 * chance() });
-    }
-    let next = 0;
-    let last = { at: -1, force: 0 };
+  /** Deux coups brefs qui montent, plus graves et plus mats que le « ding ». */
+  turn: brief(0.3, () => (t) => note(t, 440, 0.035) + note(t - 0.09, 659.26, 0.05)),
+
+  join: brief(0.6, () => (t) => note(t, 523.25, 0.12) + note(t - 0.12, 783.99, 0.14)),
+
+  leave: brief(0.6, () => (t) => note(t, 783.99, 0.12) + note(t - 0.12, 523.25, 0.14)),
+
+  /** Quelques collègues applaudissent, chacun à son rythme, puis s'arrêtent. */
+  applause: brief(APPLAUSE.seconds, (rate, noise) => {
+    const room = createLowpass(rate);
+    const people = Array.from({ length: APPLAUSE.people }, (_, i) => {
+      const chance = createNoise(Math.imul(i + 1, 0x9e3779b1));
+      chance();
+      // Des mains plus ou moins creuses : chacune a sa hauteur.
+      const palms = createBandpass(rate, 1.6);
+      const pitch = 1350 + 550 * chance();
+      const pace = 0.215 + 0.035 * chance();
+      const stop = APPLAUSE.seconds - 0.3 + 0.25 * chance();
+      let clap = { at: -1, force: 0 };
+      let next = 0.1 + 0.09 * chance();
+      return (t: number) => {
+        if (t >= next && t < stop) {
+          clap = { at: next, force: 0.75 + 0.25 * chance() };
+          next += pace * (1 + 0.12 * chance());
+        }
+        const since = t - clap.at;
+        return palms(clap.force * (decay(since, 0.007) + 0.12 * decay(since, 0.05)) * noise(), pitch);
+      };
+    });
     return (t) => {
-      if (keys[next] && keys[next]!.at <= t) last = keys[next++]!;
-      return ventilation() + 2.8 * last.force * decay(t - last.at, 0.008) * muffled(noise(), 1700);
+      const claps = people.reduce((sum, person) => sum + person(t), 0);
+      // Arrondit les claquements qui tombent ensemble : ils couvriraient tous les autres.
+      return clamp((APPLAUSE.seconds - t) / 0.7) * Math.tanh(2 * (claps + 0.5 * room(claps, 900)));
     };
   }),
 } satisfies Record<string, Synth>;
