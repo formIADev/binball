@@ -108,10 +108,10 @@ describe('fichiers fournis', () => {
     const { variants, unknown } = sortFiles({
       '../assets/sounds/missed-1.mp3': 'a',
       '../assets/sounds/missed-2.mp3': 'b',
-      '../assets/sounds/ambience-room.ogg': 'c',
+      '../assets/sounds/basket.ogg': 'c',
       '../assets/sounds/mised.mp3': 'd',
     });
-    expect([...variants]).toEqual([['missed', ['a', 'b']], ['ambience-room', ['c']]]);
+    expect([...variants]).toEqual([['missed', ['a', 'b']], ['basket', ['c']]]);
     expect(unknown).toEqual(['mised.mp3']);
   });
 });
@@ -123,12 +123,10 @@ describe('sons fabriqués', () => {
     return synth ? [[name, synth] as const] : [];
   });
 
-  it.each(synths)('%s ne sature pas, et finit sans claquer', (name, synth) => {
+  it.each(synths)('%s ne sature pas, et finit sans claquer', (_, synth) => {
     const samples = synth(RATE);
     expect(samples.every((sample) => Math.abs(sample) <= 0.91)).toBe(true);
     expect(samples.some((sample) => Math.abs(sample) > 0.89)).toBe(true);
-    // Un fond sonore boucle : c'est au raccord qu'il ne doit pas claquer.
-    const jump = Math.abs(samples.at(-1)! - (name.startsWith('ambience-') ? samples[0]! : 0));
-    expect(jump).toBeLessThan(0.1);
+    expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.1);
   });
 });

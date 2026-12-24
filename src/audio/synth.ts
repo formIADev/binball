@@ -6,9 +6,6 @@ export type Synth = (rate: number) => Float32Array<ArrayBuffer>;
 const PEAK = 0.9;
 /** Fondu final, pour qu'un son coupé ne claque pas. */
 const FADE_SECONDS = 0.01;
-/** Durée d'un fond sonore, puis du fondu qui raccorde sa fin à son début. */
-const LOOP_SECONDS = 16;
-const SEAM_SECONDS = 1;
 /** Durée du son de l'élan. Il est lu plus ou moins vite pour finir à la frappe. */
 export const CHARGE_SECONDS = 0.7;
 
@@ -63,35 +60,10 @@ const brief = (seconds: number, prepare: (rate: number, noise: () => number) => 
   return normalize(Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => at(i / rate) * clamp((seconds - i / rate) / FADE_SECONDS)));
 };
 
-/** Calcule un fond sonore, dont la fin s'enchaîne avec le début. */
-const loop = (prepare: (rate: number, noise: () => number) => (t: number) => number): Synth => (rate) => {
-  const at = prepare(rate, createNoise(7));
-  const length = LOOP_SECONDS * rate;
-  const seam = SEAM_SECONDS * rate;
-  const samples = Float32Array.from({ length: length + seam }, (_, i) => at(i / rate));
-  for (let i = 0; i < seam; i++) {
-    // Deux bruits sans rapport : ce sont leurs puissances qui s'ajoutent.
-    const t = i / seam;
-    samples[i] = samples[i]! * Math.sqrt(t) + samples[length + i]! * Math.sqrt(1 - t);
-  }
-  return normalize(samples.slice(0, length));
-};
-
 /** Résonances du plastique de la poubelle : fréquence, durée et force. */
 const BIN_TONES = [[310, 0.11, 1], [735, 0.07, 0.6], [1180, 0.05, 0.4], [1890, 0.03, 0.25]] as const;
 const knock = (t: number): number =>
   BIN_TONES.reduce((sum, [pitch, seconds, force]) => sum + force * decay(t, seconds) * Math.sin(2 * Math.PI * pitch * t), 0);
-
-/** Souffle de ventilation, grave et régulier. */
-function createVentilation(rate: number, noise: () => number): () => number {
-  const rumble = createLowpass(rate);
-  const soften = createLowpass(rate);
-  const air = createBandpass(rate, 0.7);
-  return () => {
-    const input = noise();
-    return 2 * soften(rumble(input, 110), 220) + 0.8 * air(input, 480);
-  };
-}
 
 export const SYNTHS = {
   kick: brief(0.28, (rate, noise) => {
@@ -176,30 +148,5 @@ export const SYNTHS = {
   dodge: brief(0.32, (rate, noise) => {
     const air = createBandpass(rate, 2.2);
     return (t) => swell(t / 0.32) * air(noise(), 600 + 1500 * swell(t / 0.32));
-  }),
-
-  /** L'accueil : la ventilation, et la rumeur de la ville derrière la fenêtre. */
-  lobby: loop((rate, noise) => {
-    const ventilation = createVentilation(rate, noise);
-    const city = createBandpass(rate, 1);
-    return (t) => ventilation() + (0.25 + 0.35 * swell(((t + 3) % 8) / 8)) * city(noise(), 260);
-  }),
-
-  /** Le bureau : la ventilation, et un clavier quelque part. */
-  office: loop((rate, noise) => {
-    const ventilation = createVentilation(rate, noise);
-    const muffled = createBandpass(rate, 1.5);
-    const chance = createNoise(3);
-    // Par rafales, comme quelqu'un qui réfléchit entre deux phrases.
-    const keys: { at: number; force: number }[] = [];
-    for (const [from, to] of [[1.5, 4.2], [6.4, 7.6], [9.5, 13.4]] as const) {
-      for (let at = from; at < to; at += 0.15 + 0.07 * chance()) keys.push({ at, force: 0.7 + 0.3 * chance() });
-    }
-    let next = 0;
-    let last = { at: -1, force: 0 };
-    return (t) => {
-      if (keys[next] && keys[next]!.at <= t) last = keys[next++]!;
-      return ventilation() + 2.8 * last.force * decay(t - last.at, 0.008) * muffled(noise(), 1700);
-    };
   }),
 } satisfies Record<string, Synth>;

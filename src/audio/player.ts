@@ -1,4 +1,3 @@
-import type { Venue } from '../game/settings';
 import type { Cue } from './cues';
 import { SOUND_FILES, SOUND_NAMES, SOUNDS, sortFiles, type SoundName } from './sounds';
 
@@ -7,8 +6,6 @@ export interface SoundPlayer {
   mute(muted: boolean): void;
   /** `pan` va de -1, à gauche, à 1, à droite. */
   play(cue: Cue, pan?: number): void;
-  /** Lance le fond sonore de ce lieu, à la place du précédent. */
-  settle(venue: Venue): void;
 }
 
 const MUTED_KEY = 'binball.muted';
@@ -16,9 +13,8 @@ const MUTED_KEY = 'binball.muted';
 const REPEAT_SECONDS = 0.06;
 /** Deux chocs de suite n'ont jamais tout à fait la même hauteur. */
 const PITCH_SPREAD = 0.05;
-/** Temps pour couper ou remettre le son, et pour passer d'un fond sonore à l'autre. */
+/** Temps pour couper ou remettre le son. */
 const MUTE_SECONDS = 0.03;
-const AMBIENCE_SECONDS = 0.8;
 
 /**
  * Joue les sons du jeu. Le navigateur exige un premier clic ou une première touche : avant, tout reste muet. Un onglet
@@ -36,8 +32,6 @@ export function createSoundPlayer(): SoundPlayer {
 
   const buffers = new Map<SoundName, AudioBuffer[]>();
   const lastPlayed = new Map<SoundName, number>();
-  let venue: Venue | null = null;
-  let ambience: { venue: Venue; source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   const { variants, unknown } = sortFiles(SOUND_FILES);
   if (unknown.length) console.warn(`Sons ignorés, leur nom ne correspond à aucun son du jeu : ${unknown.join(', ')}`);
@@ -61,27 +55,8 @@ export function createSoundPlayer(): SoundPlayer {
     const usable = loaded.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
     if (usable.length < loaded.length) console.warn(`Un fichier du son « ${name} » est illisible.`);
     buffers.set(name, usable.length ? usable : synthesize(name));
-    startAmbience();
   }
   for (const name of SOUND_NAMES) void prepare(name);
-
-  function startAmbience(): void {
-    if (!venue || ambience?.venue === venue) return;
-    const name = `ambience-${venue}` as const;
-    const buffer = buffers.get(name)?.[0];
-    if (!buffer) return;
-    const now = context.currentTime;
-    if (ambience) {
-      ambience.gain.gain.setTargetAtTime(0, now, AMBIENCE_SECONDS / 4);
-      ambience.source.stop(now + 2 * AMBIENCE_SECONDS);
-    }
-    const source = new AudioBufferSourceNode(context, { buffer, loop: true });
-    const gain = new GainNode(context, { gain: 0 });
-    gain.gain.setTargetAtTime(SOUNDS[name].volume, now, AMBIENCE_SECONDS / 4);
-    source.connect(gain).connect(master);
-    source.start();
-    ambience = { venue, source, gain };
-  }
 
   /** Refusé par le navigateur tant que personne n'a cliqué ni appuyé sur une touche : on réessaie alors à chaque geste. */
   function wake(): void {
@@ -118,10 +93,6 @@ export function createSoundPlayer(): SoundPlayer {
         .connect(new StereoPannerNode(context, { pan }))
         .connect(master);
       source.start();
-    },
-    settle(next) {
-      venue = next;
-      startAmbience();
     },
   };
 }

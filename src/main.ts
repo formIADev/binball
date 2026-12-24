@@ -104,7 +104,6 @@ function playHere(players = DEFAULT_SETTINGS.players, difficulty = DEFAULT_SETTI
 async function open({ venue, speed, difficulty, players }: OnlineSettings & Partial<GameSettings>, step?: (name: VenueStep) => Promise<void>): Promise<Field> {
   const { field: terrain, foreshortening, view } = await venues.show(venue, step);
   rig.settle(view);
-  sound.settle(venue);
   field = terrain;
   aiming = { speed, foreshortening };
   playHere(players, difficulty);

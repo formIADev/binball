@@ -1,4 +1,3 @@
-import type { Venue } from '../game/settings';
 import { SYNTHS, type Synth } from './synth';
 
 /**
@@ -27,10 +26,7 @@ export const SOUNDS = {
   flub: { volume: 0.8, synth: null },
   /** Série perdue : le ballon est tombé. */
   lost: { volume: 0.8, synth: null },
-  /** Fonds sonores, joués en boucle. Celui du bureau est plus fort car ses touches de clavier dépassent du souffle. */
-  'ambience-room': { volume: 0.12, synth: SYNTHS.lobby },
-  'ambience-hallway': { volume: 0.2, synth: SYNTHS.office },
-} as const satisfies Record<string, { volume: number; synth: Synth | null }> & Record<`ambience-${Venue}`, unknown>;
+} as const satisfies Record<string, { volume: number; synth: Synth | null }>;
 
 export type SoundName = keyof typeof SOUNDS;
 
