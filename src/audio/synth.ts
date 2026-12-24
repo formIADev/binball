@@ -8,6 +8,7 @@ const PEAK = 0.9;
 const FADE_SECONDS = 0.01;
 /** Durée du son de l'élan. Il est lu plus ou moins vite pour finir à la frappe. */
 export const CHARGE_SECONDS = 0.7;
+const APPLAUSE = { seconds: 1.8, people: 16 } as const;
 
 /** Bruit blanc entre -1 et 1. */
 function createNoise(seed: number): () => number {
@@ -148,5 +149,34 @@ export const SYNTHS = {
   dodge: brief(0.32, (rate, noise) => {
     const air = createBandpass(rate, 2.2);
     return (t) => swell(t / 0.32) * air(noise(), 600 + 1500 * swell(t / 0.32));
+  }),
+
+  /** Quelques collègues applaudissent, chacun à son rythme, puis s'arrêtent. */
+  applause: brief(APPLAUSE.seconds, (rate, noise) => {
+    const room = createLowpass(rate);
+    const people = Array.from({ length: APPLAUSE.people }, (_, i) => {
+      const chance = createNoise(Math.imul(i + 1, 0x9e3779b1));
+      chance();
+      // Des mains plus ou moins creuses : chacune a sa hauteur.
+      const palms = createBandpass(rate, 1.6);
+      const pitch = 1350 + 550 * chance();
+      const pace = 0.215 + 0.035 * chance();
+      const stop = APPLAUSE.seconds - 0.3 + 0.25 * chance();
+      let clap = { at: -1, force: 0 };
+      let next = 0.1 + 0.09 * chance();
+      return (t: number) => {
+        if (t >= next && t < stop) {
+          clap = { at: next, force: 0.75 + 0.25 * chance() };
+          next += pace * (1 + 0.12 * chance());
+        }
+        const since = t - clap.at;
+        return palms(clap.force * (decay(since, 0.007) + 0.12 * decay(since, 0.05)) * noise(), pitch);
+      };
+    });
+    return (t) => {
+      const claps = people.reduce((sum, person) => sum + person(t), 0);
+      // Arrondit les claquements qui tombent ensemble : ils couvriraient tous les autres.
+      return clamp((APPLAUSE.seconds - t) / 0.7) * Math.tanh(2 * (claps + 0.5 * room(claps, 900)));
+    };
   }),
 } satisfies Record<string, Synth>;

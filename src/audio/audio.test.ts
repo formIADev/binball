@@ -51,6 +51,33 @@ describe('sons des événements', () => {
     expect(buffer / charge.rate!).toBeCloseTo(wait, 3);
   });
 
+  it('un coup spécial réussi est applaudi, pas une passe ordinaire ni un coup complètement raté', () => {
+    const outcomes = { applauded: 0, flubbed: 0 };
+    for (let seed = 1; seed <= 150; seed++) {
+      for (const trick of ['knee', null] as const) {
+        const state = createGame(seed, 5, OPEN_FIELD, 'expert');
+        kickOff(state, 2);
+        if (state.phase !== 'rally' || state.flight?.kind !== 'pass') continue;
+        const playerId = state.active;
+        step(state, [{ playerId, kind: 'prepare', trick }]);
+        // En avance, donc parfois complètement ratée.
+        const { contactTick } = state.flight;
+        advance(state, () => state.tick === contactTick - 40);
+        const events = step(state, [{ playerId, kind: 'pass', target: playerId === 4 ? 3 : 4, style: 'normal', power: 0.45 }]);
+        if (!has(events, 'kick')) events.push(...advance(state, (latest) => has(latest, 'kick') || has(latest, 'miss')));
+        const kick = events.find((event) => event.type === 'kick');
+        if (!kick) continue;
+        const applauded = soundsOf(events, state).includes('applause');
+        const flubbed = has(events, 'flub');
+        expect(applauded, `graine ${seed}`).toBe(kick.bonus > 1 && !flubbed);
+        if (applauded) outcomes.applauded++;
+        if (kick.bonus > 1 && flubbed) outcomes.flubbed++;
+      }
+    }
+    expect(outcomes.applauded).toBeGreaterThan(5);
+    expect(outcomes.flubbed).toBeGreaterThan(0);
+  });
+
   it('un rebond fort s’entend plus qu’un rebond faible', () => {
     const state = createGame(1, 5, OPEN_FIELD, 'normal');
     const volume = (speed: number) => {

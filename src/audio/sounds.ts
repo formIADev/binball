@@ -15,6 +15,8 @@ export const SOUNDS = {
   /** Ballon contre la poubelle. */
   rim: { volume: 0.55, synth: SYNTHS.rim },
   basket: { volume: 0.75, synth: SYNTHS.basket },
+  /** Coup spécial demandé et réussi. */
+  applause: { volume: 0.6, synth: SYNTHS.applause },
   /** Super-tir : l'élan, la frappe, puis le ventre ou l'esquive. */
   charge: { volume: 0.4, synth: SYNTHS.charge },
   strike: { volume: 1, synth: SYNTHS.strike },

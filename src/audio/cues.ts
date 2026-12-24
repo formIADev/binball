@@ -26,8 +26,11 @@ export function cuesFor(event: GameEvent, state: GameState, timeScale: number): 
   switch (event.type) {
     case 'lift':
       return [{ sound: 'touch', volume: 0.4 }];
-    case 'kick':
-      return [{ sound: TOUCH_SOUNDS[event.touch], volume: event.power === null ? 0.9 : 0.55 + 0.45 * event.power }];
+    case 'kick': {
+      const strike: Cue = { sound: TOUCH_SOUNDS[event.touch], volume: event.power === null ? 0.9 : 0.55 + 0.45 * event.power };
+      // Complètement ratée, la passe laisse le ballon libre : rien à applaudir.
+      return event.bonus > 1 && state.flight?.kind === 'pass' ? [strike, { sound: 'applause', volume: 1 }] : [strike];
+    }
     case 'superCharge': {
       const seconds = ((state.superShot?.strikeTick ?? state.tick) - state.tick) * DT;
       return [

@@ -13,6 +13,7 @@ Le jeu fabrique ses sons lui-même (`src/audio/synth.ts`). Pour en mettre un vra
 | `bounce.mp3` | Rebond au sol, sur un meuble, un mur ou au plafond | Fabriqué |
 | `rim.mp3` | Ballon contre la poubelle | Fabriqué |
 | `basket.mp3` | Panier | Fabriqué |
+| `applause.mp3` | Coup spécial demandé avec E et réussi | Fabriqué |
 | `charge.mp3` | Élan du super-tir | Fabriqué |
 | `strike.mp3` | Frappe du super-tir | Fabriqué |
 | `hit.mp3` | Super-tir pris dans le ventre | Fabriqué |
