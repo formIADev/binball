@@ -9,7 +9,7 @@ export interface SoundPlayer {
 }
 
 const MUTED_KEY = 'binball.muted';
-/** Le même son ne repart pas plus tôt : un ballon qui vibre sur le rebord crépiterait. */
+/** Le même son ne repart pas plus tôt, sauf s'il a son propre délai (`gap`) : un ballon qui vibre sur le rebord crépiterait. */
 const REPEAT_SECONDS = 0.06;
 /** Deux chocs de suite n'ont jamais tout à fait la même hauteur. */
 const PITCH_SPREAD = 0.05;
@@ -83,13 +83,15 @@ export function createSoundPlayer(): SoundPlayer {
       const choices = buffers.get(sound);
       const buffer = choices?.[Math.floor(Math.random() * choices.length)];
       const now = context.currentTime;
-      if (!buffer || now - (lastPlayed.get(sound) ?? -Infinity) < REPEAT_SECONDS) return;
+      const plan = SOUNDS[sound];
+      const gap = 'gap' in plan ? plan.gap : REPEAT_SECONDS;
+      if (!buffer || now - (lastPlayed.get(sound) ?? -Infinity) < gap) return;
       lastPlayed.set(sound, now);
       // Un fichier fourni est joué tel quel.
       const pitch = variants.has(sound) ? 1 : (rate ?? 1 + PITCH_SPREAD * (2 * Math.random() - 1));
       const source = new AudioBufferSourceNode(context, { buffer, playbackRate: pitch });
       source
-        .connect(new GainNode(context, { gain: SOUNDS[sound].volume * volume }))
+        .connect(new GainNode(context, { gain: plan.volume * volume }))
         .connect(new StereoPannerNode(context, { pan }))
         .connect(master);
       source.start();

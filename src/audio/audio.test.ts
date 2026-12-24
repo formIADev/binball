@@ -7,8 +7,10 @@ import type { GameEvent, GameState } from '../sim/types';
 import { createImpactListener, cuesFor } from './cues';
 import { SOUND_FILES, SOUND_NAMES, SOUNDS, sortFiles } from './sounds';
 
-const soundsOf = (events: readonly GameEvent[], state: GameState) =>
-  events.flatMap((event) => cuesFor(event, state, 1).map(({ sound }) => sound));
+const listener = (me: number | null = null, speed = 1) => ({ me, timeScale: () => speed });
+
+const soundsOf = (events: readonly GameEvent[], state: GameState, me: number | null = null) =>
+  events.flatMap((event) => cuesFor(event, state, listener(me)).map(({ sound }) => sound));
 
 /** Engage, puis fait frapper le receveur avec `early` ticks d'avance. */
 function rally(seed: number, kind: 'shot' | 'super', early = 0, field = OPEN_FIELD) {
@@ -45,7 +47,7 @@ describe('sons des événements', () => {
     step(state, [{ playerId, kind: 'super', target: 0 }]);
     let latest: GameEvent[] = [];
     advance(state, (events) => has((latest = events), 'superCharge'));
-    const charge = cuesFor(latest.find(({ type }) => type === 'superCharge')!, state, 0.75).find(({ sound }) => sound === 'charge')!;
+    const charge = cuesFor(latest.find(({ type }) => type === 'superCharge')!, state, listener(null, 0.75)).find(({ sound }) => sound === 'charge')!;
     const buffer = SOUNDS.charge.synth(8000).length / 8000;
     const wait = ((state.superShot!.strikeTick - state.tick) * DT) / 0.75;
     expect(buffer / charge.rate!).toBeCloseTo(wait, 3);
@@ -84,11 +86,46 @@ describe('sons des événements', () => {
     expect(sortFiles(SOUND_FILES).variants.has('super')).toBe(true);
   });
 
+  it('en ligne, « à toi » ne sonne que chez celui qui attend le ballon, et le « ding » chez celui qui frappe', () => {
+    const state = createGame(1, 5, OPEN_FIELD, 'normal');
+    const passer = state.active;
+    const events = kickOff(state, 2).filter(({ type }) => type === 'kick');
+    expect(events).toMatchObject([{ quality: 'perfect', target: 2 }]);
+    expect(soundsOf(events, state, 2)).toEqual(['kick', 'turn']);
+    expect(soundsOf(events, state, passer)).toEqual(['kick', 'perfect']);
+    expect(soundsOf(events, state, 3)).toEqual(['kick']);
+    expect(soundsOf(events, state)).toEqual(['kick', 'perfect']);
+  });
+
+  it('le suspense au rebord n’accompagne que des tirs qui entrent', () => {
+    let gasps = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const shot = rally(seed, 'shot', 20);
+      if (!shot || shot.state.phase !== 'shot') continue;
+      const heard: string[] = [];
+      for (let tick = 0; tick < 400 && shot.state.phase === 'shot'; tick++) heard.push(...soundsOf(step(shot.state, []), shot.state));
+      if (!heard.includes('gasp')) continue;
+      gasps++;
+      expect(heard, `graine ${seed}`).toContain('basket');
+      expect(heard).not.toContain('missed');
+    }
+    expect(gasps).toBeGreaterThan(3);
+  });
+
+  it('un super-tir pris dans le ventre fait crier la cible, et ne joue pas le son de série perdue', () => {
+    const state = createGame(1, 5, OPEN_FIELD, 'normal');
+    expect(soundsOf([{ type: 'superImpact', playerId: 1, outcome: 'hit' }], state)).toEqual(['hit', 'ouch']);
+    expect(soundsOf([{ type: 'floor', lostPot: 0 }], state)).toContain('lost');
+    const struck = rally(3, 'super')!;
+    const events = advance(struck.state, (latest) => has(latest, 'floor'));
+    expect(soundsOf(events.filter(({ type }) => type === 'floor'), struck.state)).toEqual(['bounce']);
+  });
+
   it('un rebond fort s’entend plus qu’un rebond faible', () => {
     const state = createGame(1, 5, OPEN_FIELD, 'normal');
     const volume = (speed: number) => {
       state.ball.v.y = speed;
-      return cuesFor({ type: 'bounce' }, state, 1)[0]!.volume;
+      return cuesFor({ type: 'bounce' }, state, listener())[0]!.volume;
     };
     expect(volume(2.5)).toBeGreaterThan(volume(1));
   });
@@ -96,7 +133,7 @@ describe('sons des événements', () => {
 
 it('une passe au plafond s’entend, d’autant plus qu’elle tape fort', () => {
   const state = createGame(1, 5, OPEN_FIELD, 'normal');
-  const [soft, hard] = [2, 4].map((speed) => cuesFor({ type: 'ceiling', speed }, state, 1)[0]!);
+  const [soft, hard] = [2, 4].map((speed) => cuesFor({ type: 'ceiling', speed }, state, listener())[0]!);
   expect(soft).toMatchObject({ sound: 'bounce' });
   expect(soft!.volume).toBeGreaterThan(0.2);
   expect(hard!.volume).toBeGreaterThan(soft!.volume);

@@ -1,5 +1,6 @@
 import { BALL, BIN, DT, GRAVITY } from '../sim/config';
 import { clamp } from '../sim/math';
+import { isAlone } from '../sim/roster';
 import type { GameEvent, GameState, Touch, Vec3 } from '../sim/types';
 import type { SoundName } from './sounds';
 import { CHARGE_SECONDS } from './synth';
@@ -20,8 +21,17 @@ const loudness = (speed: number): number => clamp(speed / LOUD_SPEED);
 
 const TOUCH_SOUNDS: Record<Touch, SoundName> = { foot: 'kick', stretch: 'kick', heel: 'kick', thigh: 'touch', knee: 'touch', head: 'touch', kiss: 'kiss', scorpion: 'kick' };
 
-/** Les sons d'un événement. `state` est l'état juste après, et `timeScale` la vitesse d'écoulement du jeu. */
-export function cuesFor(event: GameEvent, state: GameState, timeScale: number): Cue[] {
+/** Qui écoute. `me` : sa place en ligne, ou null s'il contrôle tous les joueurs. */
+export interface Listener {
+  readonly me: number | null;
+  /** Vitesse d'écoulement du jeu. */
+  timeScale(): number;
+}
+
+/** Les sons d'un événement. `state` est l'état juste après. */
+export function cuesFor(event: GameEvent, state: GameState, { me, timeScale }: Listener): Cue[] {
+  /** En ligne, prévient que le ballon est pour moi. En solo, il l'est toujours. */
+  const turn = (id: number | null): Cue[] => (me !== null && id === me ? [{ sound: 'turn', volume: 1 }] : []);
   const landing: Cue = { sound: 'bounce', volume: loudness(Math.abs(state.ball.v.y) / BALL.floorBounce) };
   switch (event.type) {
     case 'lift':
@@ -29,21 +39,28 @@ export function cuesFor(event: GameEvent, state: GameState, timeScale: number): 
     case 'kick': {
       const strike: Cue = { sound: TOUCH_SOUNDS[event.touch], volume: event.power === null ? 0.9 : 0.55 + 0.45 * event.power };
       // Complètement ratée, la passe laisse le ballon libre : rien à applaudir.
-      return event.bonus > 1 && state.flight?.kind === 'pass' ? [strike, { sound: 'applause', volume: 1 }] : [strike];
+      const passed = state.flight?.kind === 'pass';
+      const cues = [strike];
+      if (event.quality === 'perfect' && (me === null || me === event.playerId)) cues.push({ sound: 'perfect', volume: 1 });
+      if (event.bonus > 1 && passed) cues.push({ sound: 'applause', volume: 1 });
+      return passed ? [...cues, ...turn(event.target)] : cues;
     }
     case 'superCharge': {
       const seconds = ((state.superShot?.strikeTick ?? state.tick) - state.tick) * DT;
       return [
         { sound: TOUCH_SOUNDS[event.touch], volume: 0.5 },
-        { sound: 'charge', volume: 1, rate: seconds > 0 ? (CHARGE_SECONDS / seconds) * timeScale : 1 },
+        { sound: 'charge', volume: 1, rate: seconds > 0 ? (CHARGE_SECONDS / seconds) * timeScale() : 1 },
       ];
     }
     case 'superStrike':
       return [{ sound: 'strike', volume: 1 }, { sound: 'super', volume: 1 }];
     case 'superImpact':
-      return [{ sound: event.outcome === 'hit' ? 'hit' : 'dodge', volume: 1 }];
-    case 'rim':
-      return [{ sound: 'rim', volume: loudness(event.speed) }];
+      return event.outcome === 'hit' ? [{ sound: 'hit', volume: 1 }, { sound: 'ouch', volume: 1 }] : [{ sound: 'dodge', volume: 1 }];
+    case 'rim': {
+      const knock: Cue = { sound: 'rim', volume: loudness(event.speed) };
+      // S'il allait ressortir, le tir serait déjà manqué, et le ballon libre.
+      return state.phase === 'shot' ? [knock, { sound: 'gasp', volume: 1 }] : [knock];
+    }
     case 'ceiling':
       return [{ sound: 'bounce', volume: loudness(event.speed) }];
     case 'basket':
@@ -52,13 +69,15 @@ export function cuesFor(event: GameEvent, state: GameState, timeScale: number): 
     case 'fumble':
       return [landing];
     case 'floor':
-      return [landing, { sound: 'lost', volume: 1 }];
+      // Un super-tir finit toujours au sol : il a déjà ses propres sons.
+      return state.superShot ? [landing] : [landing, { sound: 'lost', volume: 1 }];
     case 'flub':
       return [{ sound: 'flub', volume: 1 }];
     case 'loose':
-      return event.cause === 'shot' ? [{ sound: 'missed', volume: 1 }] : [];
-    case 'miss':
+      return event.cause === 'shot' ? [{ sound: 'missed', volume: 1 }, ...turn(event.playerId)] : turn(event.playerId);
     case 'service':
+      return isAlone(state) ? [] : turn(event.playerId);
+    case 'miss':
       return [];
   }
 }

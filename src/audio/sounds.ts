@@ -1,8 +1,15 @@
 import { SYNTHS, type Synth } from './synth';
 
+interface SoundPlan {
+  volume: number;
+  synth: Synth | null;
+  gap?: number;
+}
+
 /**
  * Tous les sons du jeu. `volume` va de 0 à 1. `synth` le fabrique, ou null : il reste alors muet tant qu'aucun
- * fichier à son nom n'est dans `src/assets/sounds/`. Un fichier remplace toujours le son fabriqué.
+ * fichier à son nom n'est dans `src/assets/sounds/`. Un fichier remplace toujours le son fabriqué. `gap` est le temps,
+ * en secondes, avant qu'il puisse être rejoué : très court par défaut.
  */
 export const SOUNDS = {
   /** Frappe du pied. */
@@ -11,6 +18,8 @@ export const SOUNDS = {
   touch: { volume: 0.7, synth: SYNTHS.touch },
   /** Le bisou de la « bijou ». */
   kiss: { volume: 0.8, synth: SYNTHS.kiss },
+  /** Appui parfait du joueur local. */
+  perfect: { volume: 0.35, synth: SYNTHS.perfect },
   bounce: { volume: 0.6, synth: SYNTHS.bounce },
   /** Ballon contre la poubelle. */
   rim: { volume: 0.55, synth: SYNTHS.rim },
@@ -24,13 +33,21 @@ export const SOUNDS = {
   super: { volume: 1, synth: null },
   hit: { volume: 0.9, synth: SYNTHS.hit },
   dodge: { volume: 0.5, synth: SYNTHS.dodge },
+  /** Cri de celui qui prend le super-tir, en même temps que `hit`. */
+  ouch: { volume: 0.9, synth: null },
+  /** Suspense : un tir joue avec le rebord avant d'entrer. */
+  gasp: { volume: 0.8, synth: null, gap: 3 },
   /** Tir manqué, dès qu'on le sait. */
   missed: { volume: 0.8, synth: null },
   /** Passe complètement ratée. */
   flub: { volume: 0.8, synth: null },
   /** Série perdue : le ballon est tombé. */
   lost: { volume: 0.8, synth: null },
-} as const satisfies Record<string, { volume: number; synth: Synth | null }>;
+  /** En ligne : le ballon est pour moi, un joueur arrive, un joueur part. */
+  turn: { volume: 0.4, synth: SYNTHS.turn },
+  join: { volume: 0.4, synth: SYNTHS.join },
+  leave: { volume: 0.4, synth: SYNTHS.leave },
+} as const satisfies Record<string, SoundPlan>;
 
 export type SoundName = keyof typeof SOUNDS;
 

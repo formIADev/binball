@@ -66,6 +66,10 @@ const BIN_TONES = [[310, 0.11, 1], [735, 0.07, 0.6], [1180, 0.05, 0.4], [1890, 0
 const knock = (t: number): number =>
   BIN_TONES.reduce((sum, [pitch, seconds, force]) => sum + force * decay(t, seconds) * Math.sin(2 * Math.PI * pitch * t), 0);
 
+/** Note douce, de hauteur `pitch` en Hz, qui commence à 0 et s'éteint en `seconds`. */
+const note = (t: number, pitch: number, seconds: number): number =>
+  clamp(t / 0.006) * decay(t, seconds) * (Math.sin(2 * Math.PI * pitch * t) + 0.25 * Math.sin(4 * Math.PI * pitch * t));
+
 export const SYNTHS = {
   kick: brief(0.28, (rate, noise) => {
     const leather = createLowpass(rate);
@@ -109,11 +113,9 @@ export const SYNTHS = {
   basket: brief(1.1, (rate, noise) => {
     const bag = createBandpass(rate, 0.8);
     const crackle = createLowpass(rate);
-    const note = (t: number, pitch: number) =>
-      t < 0 ? 0 : clamp(t / 0.006) * decay(t, 0.2) * (Math.sin(2 * Math.PI * pitch * t) + 0.25 * Math.sin(4 * Math.PI * pitch * t));
     return (t) => {
       const rustle = Math.abs(crackle(noise(), 45)) * 14 * decay(t, 0.13) * bag(noise(), 3200);
-      return 0.7 * knock(t) + decay(t, 0.07) * sweep(t, 160, 75, 0.03) + rustle + 0.5 * note(t - 0.1, 783.99) + 0.6 * note(t - 0.21, 1046.5);
+      return 0.7 * knock(t) + decay(t, 0.07) * sweep(t, 160, 75, 0.03) + rustle + 0.5 * note(t - 0.1, 783.99, 0.2) + 0.6 * note(t - 0.21, 1046.5, 0.2);
     };
   }),
 
@@ -150,6 +152,17 @@ export const SYNTHS = {
     const air = createBandpass(rate, 2.2);
     return (t) => swell(t / 0.32) * air(noise(), 600 + 1500 * swell(t / 0.32));
   }),
+
+  /** Un petit « ding » : les partiels d'une clochette. */
+  perfect: brief(0.5, () => (t) =>
+    note(t, 1568, 0.12) + 0.35 * decay(t, 0.05) * Math.sin(2 * Math.PI * 4327 * t)),
+
+  /** Deux coups brefs qui montent, plus graves et plus mats que le « ding ». */
+  turn: brief(0.3, () => (t) => note(t, 440, 0.035) + note(t - 0.09, 659.26, 0.05)),
+
+  join: brief(0.6, () => (t) => note(t, 523.25, 0.12) + note(t - 0.12, 783.99, 0.14)),
+
+  leave: brief(0.6, () => (t) => note(t, 783.99, 0.12) + note(t - 0.12, 523.25, 0.14)),
 
   /** Quelques collègues applaudissent, chacun à son rythme, puis s'arrêtent. */
   applause: brief(APPLAUSE.seconds, (rate, noise) => {
