@@ -21,3 +21,5 @@ Le jeu fabrique ses sons lui-même (`src/audio/synth.ts`). Pour en mettre un vra
 - **Plusieurs variantes** : numérote-les (`missed-1.mp3`, `missed-2.mp3`…), le jeu en tire une au hasard à chaque fois.
 - **Volume** : il se règle son par son dans `src/audio/sounds.ts`.
 - **Nom mal écrit** : le fichier est ignoré, avec un avertissement dans la console, et `pnpm test` échoue.
+
+`strike.mp3` est fourni par l'auteur du jeu : le silence du début est coupé, pour partir pile à la frappe, et le volume monté de 10 dB.
